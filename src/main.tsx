@@ -1,136 +1,174 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { Armchair, ArrowRight, BookHeart, CalendarDays, Check, ChevronRight, CircleHelp, ClipboardList, Clock3, Coins, FolderOpen, LampDesk, Leaf, LockKeyhole, Mail, Mailbox, Moon, PawPrint, Sprout, Sun, X } from 'lucide-react'
-import { chapters, dayNotes, endings } from './content'
-import { apply, canClose, canRepair, endingLine, spent, teacherLetter } from './game'
+import { Armchair, ArrowRight, BookHeart, BookOpen, CalendarDays, Check, ChevronRight, CircleHelp, ClipboardList, Clock3, Coins, LampDesk, Laptop, Leaf, LockKeyhole, Mail, MessageCircle, Moon, Pause, PawPrint, Play, Settings, Sprout, Sun, Sunset, X } from 'lucide-react'
+import { endings } from './content'
+import { apply, endingLine, primaryAction, spent, teacherLetter } from './game'
 import type { Action, Game } from './game'
+import { nextStep } from './guide'
+import type { GuideFocus } from './guide'
 import { load, save } from './storage'
 import { Desk, Reception } from './work'
 import { Plan, DeliveryPanel } from './plan'
-import { Bulletin, Closet, Collection, HandBook, Report } from './keepsakes'
+import { Bulletin, Closet, Collection, Ledger, Research, Report } from './keepsakes'
+import { modules } from './modules'
+import type { Panel } from './modules'
+import { Feedback } from './feedback'
+import { OfficeScene } from './office-scene'
+import { DialogueBox } from './dialogue'
+import { dayPeriods } from './daylight'
+import { canOpenPanel, canTalkToFamily, feedbackSeen, studentHeard } from './unlocks'
 import './styles.css'
+import './office-scene.css'
 
-export type Panel = 'reception' | 'desk' | 'mail' | 'plan' | 'delivery' | 'close' | 'collection' | 'closet' | 'handbook' | 'report' | 'help'
-export type Go = (panel: Panel | null) => void
+export type { Panel } from './modules'
+export type Go = (panel: Panel | null, focus?: GuideFocus) => void
 export type Act = (action: Action) => boolean
-export type Screen = {game: Game; act: Act; go: Go}
+type Detail = {title: string; body: ReactNode}
+export type Screen = {game: Game; act: Act; go: Go; focus?: GuideFocus; openDetail: (detail: Detail, opener: HTMLElement) => void}
 
-const region = {
-  reception: { label:'接待角', note:'见学生 · 接家长电话', icon:Armchair },
-  desk: { label:'规划桌', note:'翻档案 · 整理四周计划', icon:LampDesk },
-  mail: { label:'树屋信箱', note:'读回信 · 收集明信片', icon:Mailbox }
-}
-const panels = {
-  reception:['接待角','来坐一会儿'], desk:['规划桌','文件与线索'], mail:['树屋信箱','森林邮递'],
-  plan:['四周规划板','第一份升学地图'], delivery:['交付草案','与林露和妈妈见面'], close:['准备收工','今日营业'],
-  collection:['学生纪念册','林露篇'], closet:['布置事务所','家具与摆件'], handbook:['英国本科申请手册','书架'],
-  report:['本次工作记录','六维复盘'], help:['事务所使用指南','玩法']
-} satisfies Record<Panel, string[]>
-
-function Overlay({panel, close, children}: {panel: Panel; close: () => void; children: ReactNode}) {
+function Overlay({panel, close, children, run, active = true, title}: {panel: Panel | 'detail'; close: () => void; children: ReactNode; run:Game['run']; active?: boolean; title?: string}) {
   const dialog = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
+  const titleId = useId()
+  const purposeId = useId()
+  const module = panel === 'detail' ? null : modules[panel]
+  const period=dayPeriods[run.ending && !run.monthly ? 0 : spent(run)]
+  useLayoutEffect(() => {
+    if (!active) return
     const node = dialog.current
     node?.showModal()
     return () => { if (node?.open) node.close() }
-  }, [])
-  return <dialog ref={dialog} className={`overlay overlay-${panel}`} aria-labelledby="panel-title" onCancel={e => {e.preventDefault(); close()}} onClick={e => {if (e.target === e.currentTarget) close()}}>
+  }, [active])
+  return <dialog ref={dialog} className={`overlay overlay-${panel}`} data-module={panel} aria-labelledby={titleId} aria-describedby={module ? purposeId : undefined} onCancel={e => {e.preventDefault(); close()}} onClick={e => {if (e.target === e.currentTarget) close()}}>
     <div className="dialog-surface">
       <header className="dialog-head">
-        <div><div className="eyeline">{panels[panel][1]}</div><h2 id="panel-title">{panels[panel][0]}</h2></div>
+        <div>{module && <div className="eyeline">{module.group}</div>}<h2 id={titleId}>{title ?? module?.title}</h2></div>
         <button className="icon-btn" aria-label="关闭面板" onClick={close}><X size={21}/></button>
       </header>
+      {module && <div className="module-context">
+        <p id={purposeId} className="module-purpose">{module.purpose}</p>
+        <span className="module-time" key={period.time} role="status" aria-live="polite">{run.ending?'本次沟通已结束':'本次预约'} · {period.label} {period.time}</span>
+      </div>}
       {children}
     </div>
   </dialog>
 }
 
-function Office({game, go}: Pick<Screen,'game' | 'go'>) {
+function Office({game, go, blocked, motionPaused, reducedMotion, departed, onDepartureComplete, dismissUnlockIntro}: Pick<Screen,'game' | 'go'> & {
+  blocked:boolean; motionPaused:boolean; reducedMotion:boolean; departed:boolean;
+  onDepartureComplete:()=>void; dismissUnlockIntro:()=>void;
+}) {
   const {run: r, profile: p} = game
-  const newMail = (teacherLetter(r) && !r.readTeacher) || (r.day === 3 && !r.readMock && !r.ending) || (!!r.ending && !r.readLetter)
+  const [visible, setVisible] = useState(() => !document.hidden)
+  const running = !motionPaused && !reducedMotion && visible && !blocked
+  const appointmentClosed = feedbackSeen(r)
+  const leaving = appointmentClosed && !departed
+  const phase = r.ending && !r.monthly ? 0 : spent(r)
+  const period = dayPeriods[phase]
+  const TimeIcon = phase===2 ? Moon : phase===1 ? Sunset : Sun
+  useEffect(() => {
+    const updateVisibility = () => setVisible(!document.hidden)
+    document.addEventListener('visibilitychange',updateVisibility)
+    return () => {
+      document.removeEventListener('visibilitychange',updateVisibility)
+    }
+  }, [])
+  const step = nextStep(r)
+  const entrance = !leaving && (step.panel==='reception' || step.panel==='desk' || step.panel==='mail') ? step.panel : null
+  const newMail = canOpenPanel(game,'mail') && (r.ending ? !r.readLetter : !r.readMock || (teacherLetter(r) && !r.readTeacher))
   return <section className="office-area" aria-label="事务所房间">
-    <div className={`stage day-${r.day}${r.ending ? ' epilogue' : ''}`}>
-      <img className="room-art" src="/art/office.jpg" alt="森林事务所里，戴圆眼镜的虎斑猫坐在木桌后，小鹿抱着蓝色本子坐在接待椅上。"/>
-      <div className="room-shade" />
-      <div className="room-sign"><Leaf size={14}/> 松枝巷 · 事务所</div>
-      <div className="room-time"><Sun size={15}/> {r.ending ? '次晨' : ['清晨','午后','傍晚'][spent(r)]}</div>
-      {p.placed.includes('lamp') && <div className="placed-lamp"><LampDesk size={28}/></div>}
-      {p.placed.includes('board') && <button className="placed-board" aria-label="查看便笺板" onClick={() => go('collection')}><Mail size={27}/></button>}
-      {p.placed.includes('shelf') && <button className="placed-shelf" aria-label="打开木制书架上的手册" onClick={() => go('handbook')}><BookHeart size={20}/></button>}
-      {(Object.keys(region) as (keyof typeof region)[]).map(key => {
-        const item = region[key]
-        const Icon = item.icon
-        return <button key={key} className={`hotspot spot-${key}`} onClick={() => go(key)}>
-          <Icon size={17}/>{item.label}{key === 'mail' && newMail && <span className="new-dot" aria-label="有新信"/>}
+    <div className={`stage day-${r.day}${r.ending ? ' epilogue' : ''}`}
+      data-running={running} data-motion={reducedMotion ? 'reduced' : 'full'} data-work-phase={phase}>
+      <OfficeScene running={running} motion={!motionPaused && !reducedMotion} blocked={blocked} appointmentClosed={appointmentClosed} onDepartureComplete={onDepartureComplete}
+        hasMail={newMail} furniture={p.placed} phase={phase} entrance={entrance} entranceLabel={step.button} onEnter={target => go(target,step.focus)}/>
+      <div className="scene-heading">
+        <div className="eyeline"><Leaf size={14}/> 松枝巷 · 第一章</div>
+        <h1>小鹿的秘密</h1>
+        <div className="scene-day"><CalendarDays size={14}/>{appointmentClosed ? '月度沟通 · 预约结束' : r.ending ? '月度沟通 · 交付后回应' : r.student ? '月度沟通 · 确认本月安排' : '月度沟通 · 会谈准备'}</div>
+        <div className="day-period" role="status" aria-live="polite" aria-atomic="true">
+          <div><TimeIcon size={18}/><strong>{period.label}</strong><time>{period.time}</time><span className="period-track" aria-hidden="true">{dayPeriods.map((entry,i)=><i key={entry.time} className={i<=phase?'passed':''}/>)}</span></div>
+          <small>{appointmentClosed ? '林露向你道别，本次记录已归档' : r.ending ? '记录已交付，等待完成道别' : period.note}</small>
+        </div>
+      </div>
+      {!leaving && canOpenPanel(game,'agenda') && <nav className="scene-tools" aria-label="预约工作簿">
+        <button className="scene-tool module-daily" onClick={() => go('agenda')}>
+          <Clock3 size={20}/><span>本次预约</span>
+          <small>{appointmentClosed ? '本次预约已结束' : r.ending ? '本案已交付' : `准备剩余 ${r.ap} / 2 时段`}</small>
         </button>
-      })}
+      </nav>}
+      {leaving ? <div className="scene-guide" role="status"><strong>林露向你道别</strong></div> :
+      appointmentClosed && !p.unlockIntroSeen ? <div className="scene-guide unlock-intro" aria-label="事务所功能已开放">
+        <div>
+          <strong>事务所功能已开放</strong>
+          <ul>
+            <li><b>纪念册</b> 收录并重读林露的来信</li>
+            <li><b>布置</b> 用松果币购买家具，也可摆放或收回已有家具</li>
+            <li><b>账本</b> 查看松果币余额和收支</li>
+          </ul>
+        </div>
+        <button className="button secondary" onClick={dismissUnlockIntro}>知道了</button>
+      </div> : <div className="scene-guide" aria-label="当前目标" aria-live="polite">
+        <div><strong>{step.title}</strong><p>{step.detail}</p></div>
+        {!entrance && <button className="button primary" onClick={() => go(step.panel,step.focus)}>
+          {step.button}<ArrowRight size={17}/>
+        </button>}
+      </div>}
     </div>
-    <nav className="location-list" aria-label="工作区">
-      {(Object.keys(region) as (keyof typeof region)[]).map(key => {
-        const {icon:Icon,label,note} = region[key]
-        return <button key={key} className="location" onClick={() => go(key)}>
-          <span className={`location-icon location-${key}`}><Icon size={20}/></span>
-          <span><strong>{label}</strong><small>{note}</small></span><ChevronRight className="location-arrow" size={17}/>
-        </button>
-      })}
-    </nav>
   </section>
 }
 
 function Agenda({game, go}: Pick<Screen,'game' | 'go'>) {
   const r = game.run
-  const tasks: {label:string; note:string; panel:Panel; done?:boolean; icon:typeof Armchair}[] = []
-  if (r.day === 1) {
-    tasks.push({label:'接待林露和妈妈',note:'接待角 · 免费',panel:'reception',done:r.intro,icon:Armchair})
-    tasks.push({label:'整理来访档案',note:'规划桌 · 每份 1 个时段',panel:'desk',done:r.opened.length > 0,icon:FolderOpen})
-    tasks.push({label:'给陈老师留预约',note:r.bookedTeacher ? '明早送达' : '今天截止 · 1 个时段',panel:'mail',done:r.bookedTeacher,icon:Mail})
-  } else if (r.day === 2) {
-    if (teacherLetter(r)) tasks.push({label:'读陈老师的回信',note:'树屋信箱 · 免费',panel:'mail',done:r.readTeacher,icon:Mail})
-    tasks.push({label:'和林露单独聊聊',note:'接待角 · 免费',panel:'reception',done:!!r.student,icon:Armchair})
-    tasks.push({label:'接家长的来电',note:'私谈之后 · 免费',panel:'reception',done:!!r.parent,icon:Clock3})
-  } else {
-    tasks.push({label:'查看模拟考通知',note:'树屋信箱 · 免费',panel:'mail',done:r.readMock,icon:Mail})
-    tasks.push({label:'核对课程样例',note:'规划桌 · 每份 1 个时段',panel:'desk',done:r.verified.length > 0,icon:FolderOpen})
-    tasks.push({label:'打开四周规划板',note:'安排试做与见面',panel:'plan',done:r.planOpened,icon:CalendarDays})
-    if (canRepair(r)) tasks.push({label:'回拨给林妈妈',note:'接待角 · 1 个时段',panel:'reception',icon:Armchair})
-  }
+  const step = nextStep(r)
+  const tasks: {label:string; note:string; panel:Panel; done?:boolean; focus?:GuideFocus; icon:typeof Armchair}[] = [
+    {label:'查看规划信息表',note:'可选准备 · 研读每份资料用 1 个时段',panel:'desk',done:r.opened.length>0,icon:Laptop},
+    {label:'和林露单独聊聊',note:'本次预约 · 免费',panel:'reception',done:studentHeard(r),icon:Armchair},
+    {label:'与林妈妈确认',note:'有家庭配合事项时进行',panel:'reception',focus:'parent',done:!!r.parent,icon:MessageCircle},
+    {label:'查看学校通知',note:'信箱 · 了解模拟考安排',panel:'mail',done:r.readMock,icon:Mail},
+    {label:'申请资料库',note:'核验申请要求',panel:'handbook',done:r.verified.length>0,icon:BookOpen},
+    {label:'安排月度计划',note:'安排执行时间和下次回看的成果',panel:'plan',done:!!primaryAction(r),icon:CalendarDays},
+    {label:'确认与交付',note:'确认下次检查点后交付',panel:'delivery',icon:ClipboardList}
+  ]
 
-  if (r.ending) return <aside className="agenda ending-agenda" aria-label="本案结局">
-    <div className="agenda-cap"><BookHeart size={15}/> 本案结局</div>
+  if (r.ending && !feedbackSeen(r)) return <aside className="agenda" aria-label="预约结果">
+    <p>记录已交付，先听完人物对本月安排的回应。</p>
+    <button className="button primary" onClick={()=>go('feedback')}>继续听沟通回应<ArrowRight size={17}/></button>
+  </aside>
+
+  if (r.ending) return <aside className="agenda ending-agenda" aria-label="预约结果">
+    <div className="agenda-cap"><BookHeart size={15}/> 预约结果</div>
     <h2>{endings[r.ending].title}</h2>
     <p>{endings[r.ending].subtitle}</p>
-    <blockquote className="closing-line"><p>「{endingLine(r).text}」</p><cite>{endingLine(r).speaker}</cite></blockquote>
+    <DialogueBox speaker={endingLine(r).speaker} text={endingLine(r).text} context="交付会谈摘录" compact/>
     <div className="letter-seal"><Mail size={40}/><Sprout size={19}/></div>
-    <p className="muted">{r.readLetter ? '林露的来信已收进纪念册。' : '天刚亮，窗边的信箱竖起了小旗。'}</p>
+    <p className="muted">{r.readLetter ? '林露的来信已收进纪念册。' : '窗边的信箱竖起了小旗。'}</p>
     <button className="button primary wide" onClick={() => go('mail')}>{r.readLetter ? '重读林露的信' : '打开信箱'}<ArrowRight size={18}/></button>
     <div className="ending-tools">
+      <button className="button secondary" onClick={() => go('feedback')}><MessageCircle size={16}/> 本次沟通反馈</button>
+      <button className="button secondary" onClick={() => go('plan')}><CalendarDays size={16}/> 月度沟通记录</button>
       <button className="button secondary" onClick={() => go('closet')}><LampDesk size={16}/> 布置事务所</button>
-      <button className="button secondary" onClick={() => go('report')}><ClipboardList size={16}/> 工作记录</button>
+      <button className="button secondary" onClick={() => go('report')}><ClipboardList size={16}/> 专业复盘</button>
+      {canOpenPanel(game,'handbook') && <button className="button secondary" onClick={()=>go('handbook','samples')}><BookOpen size={16}/> 申请资料库</button>}
     </div>
   </aside>
 
-  return <aside className="agenda" aria-label="今日排班">
-    <div className="agenda-cap"><CalendarDays size={15}/> 今日排班 <span>第 {r.day} 天 / 共 3 天</span></div>
-    <h2>{chapters[r.day - 1]}</h2>
-    <p className="agenda-copy">{dayNotes[r.day - 1]}</p>
+  return <aside className="agenda" aria-label="本次预约">
+    <p className="muted">准备、会谈和交付都在本次预约内完成。</p>
     <div className="daily-time">
-      <div><strong>今日时段</strong><small>剩余 {r.ap} / 2</small></div>
+      <div><strong>准备时段 · {dayPeriods[spent(r)].label}</strong><small>{dayPeriods[spent(r)].time} · 剩余 {r.ap} / 2</small></div>
       {[0,1].map(i => <span className={i < spent(r) ? 'time-chip used' : 'time-chip'} key={i} aria-label={i < spent(r) ? '已使用' : '可用'}><PawPrint size={19}/></span>)}
     </div>
-    <div className="task-list">
-      {tasks.map(({label,note,panel,done,icon:Icon}) => <button className="task" key={label} onClick={() => go(panel)}>
-        <span className={done ? 'task-icon task-done' : 'task-icon'}>{done ? <Check size={16}/> : <Icon size={16}/>}</span>
-        <span><strong>{label}</strong><small>{note}</small></span><ChevronRight size={15}/>
-      </button>)}
+    <div className="next-step" aria-label="下一步">
+      <div className="next-label"><Sprout size={14}/> 下一步</div>
+      <strong>{step.title}</strong>
+      <p>{step.detail}</p>
+      <button className="button primary wide" onClick={() => go(step.panel, step.focus)}>{step.button}<ArrowRight size={17} className="push"/></button>
     </div>
-    <div className="agenda-bottom">
-      <button className="button primary wide" onClick={() => go(r.day === 3 ? (r.planOpened ? 'delivery' : 'plan') : 'close')}>
-        {r.day === 3 ? <ClipboardList size={17}/> : <Moon size={17}/>}
-        {r.day === 3 ? '查看交付草案' : '准备收工'}
-        <ArrowRight size={17} className="push"/>
-      </button>
-      <small>必要会谈与收工不占用时段</small>
+    <div className="task-list">
+      {tasks.filter(({panel,focus})=>canOpenPanel(game,panel) && (panel!==step.panel || focus!==step.focus) && (focus!=='parent' || canTalkToFamily(r))).map(({label,note,panel,done,focus,icon:Icon}) => <button className="task" key={label} onClick={() => go(panel,focus)}>
+        <span className={done ? 'task-icon task-done' : 'task-icon'}>{done ? <Check size={16}/> : <Icon size={16}/>}</span>
+        <span><strong>{done ? `回看 · ${label}` : label}</strong><small>{note}</small></span><ChevronRight size={15}/>
+      </button>)}
     </div>
   </aside>
 }
@@ -140,14 +178,47 @@ function App() {
   const [game, setGame] = useState(initial.game)
   const current = useRef(game)
   const [warning, setWarning] = useState(initial.warning)
-  const [panel, changePanel] = useState<Panel | null>(null)
+  const [{panel, focus}, setView] = useState<{panel: Panel | null; focus?: GuideFocus}>({panel:initial.game.run.ending && !feedbackSeen(initial.game.run) ? 'feedback' : null})
   const [message, setMessage] = useState('')
-  const go: Go = next => {setMessage('');changePanel(next)}
+  const [departed, setDeparted] = useState(() => feedbackSeen(initial.game.run))
+  const onDepartureComplete = useCallback(() => setDeparted(true), [])
+  const [detail, setDetail] = useState<Detail | null>(null)
+  const detailOpener = useRef<HTMLElement | null>(null)
+  const openDetail: Screen['openDetail'] = (next, opener) => {
+    detailOpener.current = opener
+    setDetail(next)
+  }
+  const closeDetail = () => {
+    const opener = detailOpener.current
+    detailOpener.current = null
+    setDetail(null)
+    requestAnimationFrame(() => opener?.focus())
+  }
+  const [motionPaused, setMotionPaused] = useState(() => {
+    try { return localStorage.getItem('little-advisory-office:motion-paused') === 'true' }
+    catch { return false }
+  })
+  const [reducedMotion, setReducedMotion] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+  useEffect(() => {
+    const preference=window.matchMedia('(prefers-reduced-motion: reduce)')
+    const update=()=>setReducedMotion(preference.matches)
+    preference.addEventListener('change',update)
+    return ()=>preference.removeEventListener('change',update)
+  },[])
+  const go: Go = (next, focus) => {
+    const game = current.current
+    if (next && !canOpenPanel(game,next)) return
+    if (next==='reception' && focus==='parent' && !canTalkToFamily(game.run)) return
+    setMessage('')
+    setDetail(null)
+    setView({panel:next, focus})
+  }
   const act: Act = action => {
     try {
       const next = apply(current.current, action)
       current.current = next
       setGame(next)
+      if (action.type==='restart') setDeparted(false)
       setMessage('')
       setWarning(save(next) ? '' : '浏览器目前无法保存。刷新页面后，本局进度会丢失。')
       return true
@@ -158,30 +229,25 @@ function App() {
   }
   const r = game.run
   const p = game.profile
-  const screen: Screen = {game,act,go}
+  const screen: Screen = {game,act,go,focus,openDetail}
   return <>
     <header className="masthead">
       <div className="mast-inner">
         <div className="brand"><div className="brand-icon"><PawPrint size={24}/></div><div><strong>小小升学事务所</strong><small>THE LITTLE ADVISORY OFFICE</small></div></div>
-        <div className="toolbar">
-          <button className="header-btn" aria-label="纪念册" onClick={() => go('collection')}><BookHeart size={19}/><span>纪念册</span></button>
-          <button className="header-btn" onClick={() => go('closet')} aria-label={`布置事务所，余额 ${p.coins} 松果币`}><Coins size={18}/><strong>{p.coins}</strong><span className="wallet-label">松果币</span></button>
-          <button className="header-btn help-btn" aria-label="玩法说明" onClick={() => go('help')}><CircleHelp size={20}/></button>
-        </div>
+        <nav className="toolbar" aria-label="事务所经营与选项">
+          {departed && canOpenPanel(game,'collection') && <button className="header-btn module-collection" aria-label="学生纪念册" onClick={() => go('collection')}><BookHeart size={19}/><span>纪念册</span></button>}
+          {departed && canOpenPanel(game,'closet') && <button className="header-btn module-decor" aria-label="布置事务所" onClick={() => go('closet')}><LampDesk size={19}/><span>布置</span></button>}
+          {departed && canOpenPanel(game,'ledger') && <button className="header-btn module-ledger" onClick={() => go('ledger')} aria-label={`经营账本，余额 ${p.coins} 松果币`}><Coins size={18}/><span>账本 <strong>{p.coins}</strong></span></button>}
+          <button className="header-btn module-settings" aria-label="游戏设置" onClick={() => go('settings')}><Settings size={19}/><span>设置</span></button>
+        </nav>
       </div>
     </header>
-    <main className="main-shell">
-      <div className="chapter-head">
-        <div><div className="eyeline"><Sprout size={15}/> 第一章</div><h1>小鹿的秘密</h1></div>
-        <div className="chapter-progress" aria-label={r.ending ? '已完成三日营业' : `目前第 ${r.day} 天`}>
-          {[1,2,3].map(day => <span className={r.day === day && !r.ending ? 'current-day' : (r.day > day || r.ending ? 'past-day' : '')} key={day}><i/>{['第一日','第二日','第三日'][day - 1]}</span>)}
-        </div>
-      </div>
-      {warning && <p className="warning" role="status">{warning}</p>}
-      <div className="office-layout"><Office game={game} go={go}/><Agenda game={game} go={go}/></div>
-      <footer className="foot"><span><Sprout size={14}/> 森林事务所</span><span><span className="saved-dot"/>{warning ? '暂时未保存' : '进度保存在此浏览器'}</span></footer>
+    <main className="main-shell immersive-office">
+      {warning && <p className="warning storage-warning" role="status">{warning}</p>}
+      <Office game={game} go={go} blocked={panel !== null} motionPaused={motionPaused} reducedMotion={reducedMotion} departed={departed}
+        onDepartureComplete={onDepartureComplete} dismissUnlockIntro={()=>act({type:'dismissUnlockIntro'})}/>
     </main>
-    {panel && <Overlay key={panel} panel={panel} close={() => go(null)}>
+    {panel && <Overlay key={focus ? `${panel}-${focus}` : panel} panel={panel} active={!detail} close={() => go(null)} run={r}>
       <div className="dialog-body">
         {panel === 'reception' && <Reception {...screen}/>}
         {panel === 'desk' && <Desk {...screen}/>}
@@ -190,27 +256,39 @@ function App() {
         {panel === 'delivery' && <DeliveryPanel {...screen}/>}
         {panel === 'collection' && <Collection {...screen}/>}
         {panel === 'closet' && <Closet {...screen}/>}
-        {panel === 'handbook' && <HandBook {...screen}/>}
+        {panel === 'handbook' && <Research {...screen}/>}
+        {panel === 'ledger' && <Ledger {...screen}/>}
         {panel === 'report' && <Report {...screen}/>}
-        {panel === 'close' && <>
-          <p>{canClose(r) ? `今天还剩 ${r.ap} 个时段。拉上窗帘后，明天会重新有两个时段。` : '还有人在等你。完成接待角的必要会谈后就能收工。'}</p>
-          {r.day === 1 && !r.bookedTeacher && <p className="callout">陈老师的预约窗口今晚关闭。未查看的档案明天仍能调查。</p>}
-          {r.day === 2 && <p className="callout">今天的家庭预约在关门时关闭。明天还能补谈或回拨。</p>}
-          <div className="button-row">
-            <button className="button secondary" onClick={() => go(canClose(r) ? null : 'reception')}>{canClose(r) ? '再留一会儿' : '去接待角'}</button>
-            <button className="button primary" disabled={!canClose(r)} onClick={() => {if(act({type:'endDay'})) go(null)}}><Moon size={17}/> 收工，进入下一天</button>
+        {panel === 'feedback' && <Feedback {...screen}/>}
+        {panel === 'agenda' && <Agenda game={game} go={go}/>}
+        {panel === 'settings' && <>
+          <div className="setting-row"><div><strong>场景动效</strong><p>控制角色、植物、热气和镜头过渡。打开工作面板时背景自动暂停。</p><small>{reducedMotion ? '系统已开启「减少动态效果」，场景动效已暂停。' : '系统开启「减少动态效果」时优先遵循系统设置。'}</small></div>
+            <button className={`button ${motionPaused || reducedMotion ? 'secondary' : 'primary'}`} disabled={reducedMotion} aria-label="场景动效" aria-pressed={!motionPaused && !reducedMotion} onClick={() => {
+              const paused = !motionPaused
+              setMotionPaused(paused)
+              try { localStorage.setItem('little-advisory-office:motion-paused',String(paused)) }
+              catch { /* Keep this visit's setting when storage is unavailable. */ }
+            }}>{motionPaused || reducedMotion ? <Play size={17}/> : <Pause size={17}/>}动效{motionPaused || reducedMotion ? '已关闭' : '已开启'}</button>
           </div>
+          <button className="module-link" onClick={() => go('help')}><CircleHelp size={23}/><span><strong>操作指南</strong><small>各功能区用途、时段规则与核心操作</small></span><ChevronRight size={18}/></button>
         </>}
         {panel === 'help' && <>
+          <div className="module-directory">
+            {(['reception','desk','handbook','plan','mail','agenda','collection','closet','ledger'] as const).filter(id=>canOpenPanel(game,id)).map(id => <button className="module-link" key={id} onClick={() => go(id)}><span><strong>{modules[id].title}</strong><small>{modules[id].purpose}</small></span><ChevronRight size={17}/></button>)}
+          </div>
           <div className="help-grid">
-            <p><Clock3 size={20}/><span><strong>安排工作</strong>每天有两个时段。调查、约老师和额外回访各用一格。</span></p>
-            <p><Armchair size={20}/><span><strong>跟人聊聊</strong>跟着接待角的来访和电话推进故事。必要会谈免费。</span></p>
-            <p><CalendarDays size={20}/><span><strong>试排四周</strong>第三天拖动卡片，或在选卡后点击时段。每张卡有自己的时间窗。</span></p>
+            {r.intro && <p><Clock3 size={20}/><span><strong>安排工作</strong>本次预约有两个准备时段。研读新资料或调取老师说明各用一个时段。</span></p>}
+            <p><Armchair size={20}/><span><strong>跟人聊聊</strong>先与学生沟通。需要家庭配合时再确认，沟通不消耗时段。</span></p>
+            {canOpenPanel(game,'plan') && <p><CalendarDays size={20}/><span><strong>制定月度计划</strong>学生沟通后，选卡再点时段。确认执行时间、责任人和下次回看的成果。</span></p>}
             <p><LockKeyhole size={20}/><span><strong>保留私谈</strong>默认仅在内部工作记录查看私谈。转述前可向林露确认。</span></p>
           </div>
         </>}
         {message && <p className="warning inline-message" role="alert">{message}</p>}
       </div>
+    </Overlay>}
+    {detail && <Overlay panel="detail" title={detail.title} close={closeDetail} run={r}>
+      <div className="dialog-body">{detail.body}</div>
+      <div className="button-row dialog-actions"><button className="button primary" onClick={closeDetail}>返回</button></div>
     </Overlay>}
   </>
 }

@@ -1,13 +1,53 @@
-import { arrangement, slotWeeks } from './game.ts'
+import { arrangement, courseRecords, studentConfirmation, primaryAction, protectsMock, reviewAfterWork, slotWeeks } from './game.ts'
 import type { Run } from './game.ts'
 
+type Evidence = [boolean | null, string]
+
 export function assess(run: Run) {
+  if (run.monthly) {
+    const action = primaryAction(run)
+    const review = arrangement(run,'review')
+    const course = courseRecords(run)
+    const dimension = (label: string, evidence: Evidence[]) => ({label,evidence,weight:null,score:null})
+    return {
+      details: [
+        dimension('需求诊断',[
+          [run.ending && run.confirmedAction === undefined ? null : !!studentConfirmation(run),'林露确认了具体行动、周次和成果'],
+          [run.parent ? run.parentConcern : null,'向林妈妈了解备考时间的顾虑']
+        ]),
+        dimension('专业知识',[
+          [run.opened.includes('grades') || run.readTeacher ? true : null,'区分阶段成绩与正式预估'],
+          [run.verified.length ? true : null,'核验带年份的官方课程样例'],
+          [null,'为目标入学年份完成院校与资格核验']
+        ]),
+        dimension('方案设计',[
+          [!!action,'明确下次优先回看的行动'],
+          [!!action,'记录下次要回看的成果']
+        ]),
+        dimension('沟通协调',[
+          [run.share ? true : null,'与林露确认分享范围'],
+          [review ? run.bookedFamily : null,'确认家庭共同回看的时间']
+        ]),
+        dimension('执行管理',[
+          [run.planOpened ? protectsMock(run) : null,'为模拟考保留时间，专业探索安排在考后'],
+          [!!action && protectsMock(run) && (!review || reviewAfterWork(run,review)),'行动避开已有冲突，检查点能看到结果']
+        ]),
+        dimension('风险与合规',[
+          [course.length ? true : null,'课程路线有样例或待核标记'],
+          [!run.promise && run.delivery !== 'fixed','在学生尚未定向时保留探索空间'],
+          [run.delivery === 'disclose' ? false : run.sharedSummary ? run.share === 'summary' : null,'对外转述符合林露授权范围']
+        ])
+      ],
+      score:null,
+      serious:run.delivery === 'disclose'
+    }
+  }
   const trial = arrangement(run, 'space') || arrangement(run, 'economics')
   const match = !!arrangement(run, run.route === 'architecture' ? 'space' : 'economics')
   const school = arrangement(run, 'school')
   const check = arrangement(run, 'check')
   const review = arrangement(run, 'review')
-  const after = !!review && run.placement.filter(item => ['space','economics','check'].includes(item.card)).every(item => item.start < review.start)
+  const after = !!review && reviewAfterWork(run, review)
   const concern = run.parentConcern || run.opened.includes('family')
   const editable = run.delivery === 'draft' || run.delivery === 'explore'
   function dimension(label: string, weight: number, evidence: [boolean, string][]) {
@@ -29,7 +69,7 @@ export function assess(run: Run) {
     dimension('方案设计',20,[
       [!!trial,'给林露安排了一项可亲自完成的试做'],
       [!!check && match,'核验与试做指向同一条路线'],
-      [!!arrangement(run, 'study') || run.buffers.length > 0,'在日历上留出学业复习或备考缓冲'],
+      [!!arrangement(run, 'study') || run.buffers.length > 0,'在日历上留出学科复习或备考缓冲'],
       [editable && !!review,'提交了可修订并留有复盘窗口的草案']
     ]),
     dimension('沟通协调',15,[

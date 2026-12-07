@@ -1,4 +1,4 @@
-import { newGame } from './game.ts'
+import { newGame, resumeRun } from './game.ts'
 import type { Game } from './game.ts'
 
 const key = 'little-advisory-office:v1'
@@ -10,7 +10,7 @@ export function load(): {game: Game; warning: string} {
     try {
       const data = JSON.parse(raw)
       if (data.version !== 1 || !Array.isArray(data.run?.log) || !Array.isArray(data.run?.placement) || !data.profile?.letters || !Array.isArray(data.profile?.owned)) throw new Error()
-      return {game:data, warning:''}
+      return {game:{...data,run:resumeRun(data.run)}, warning:''}
     } catch {
       return {game:newGame(), warning:'旧档无法读取。开始操作时将保存这次的新进度。'}
     }
