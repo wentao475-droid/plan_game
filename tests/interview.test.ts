@@ -18,14 +18,18 @@ const sketch = play([
 
 test('student interview requires listening and interpretation before proposal and planning', () => {
   assert.equal(canOpenPanel(opened,'plan'),false)
+  assert.equal(canOpenPanel(understood,'plan'),false)
   assert.throws(()=>apply(opened,{type:'openPlan'}),/完成本次学生沟通/)
   assert.throws(()=>apply(opened,{type:'interviewPropose',choice:'sketch'}),/补充/)
-  assert.match(interpretationReply('window','drawing'),/画图只是.*为什么往同一个地方挤/)
+  assert.match(interpretationReply('window','drawing'),/画格子只是.*为什么能把两个数加起来/)
   assert.deepEqual(availableProposals(understood.run.interview!),['sketch','observe','study'])
   assert.throws(()=>apply(understood,{type:'interviewPropose',choice:'cost'}),/可提议/)
+  const finished = apply(understood,{type:'interviewPropose',choice:'sketch'})
+  assert.equal(finished.run.planOpened,false)
+  assert.equal(canOpenPanel(finished,'plan'),true)
 })
 
-test('week three sketch gets a counteroffer and agreeing to a single observation releases the second slot', () => {
+test('a week-three full comparison gets a counteroffer and agreeing to a short grid exercise releases the second slot', () => {
   assert.throws(()=>apply(sketch,{type:'negotiateSketch',choice:'observe'}),/待协商/)
   const asked = apply(sketch,{type:'confirmAction'})
   assert.match(asked.run.log.at(-1)?.response ?? '',/十分钟/)
@@ -33,28 +37,28 @@ test('week three sketch gets a counteroffer and agreeing to a single observation
   assert.equal(apply(asked,{type:'deliver',mode:'explore'}).run.ending,'B')
   const smaller = apply(asked,{type:'negotiateSketch',choice:'observe'})
   assert.equal(occupying(smaller.run,2,'student'),undefined)
-  assert.equal(actionTitle(smaller.run,'space'),'观察一次阅读角动线')
-  assert.match(studentConfirmation(smaller.run)?.response ?? '',/第 3 周.*动线便签/)
+  assert.equal(actionTitle(smaller.run,'space'),'用小方格找路线规律')
+  assert.match(studentConfirmation(smaller.run)?.response ?? '',/第 3 周.*方格便签/)
   assert.deepEqual(planGaps(smaller.run),[])
   const result = apply(smaller,{type:'deliver',mode:'explore'}).run
   assert.equal(result.ending,'A')
-  assert.match(writeLetter(result),/等座.*书车/)
+  assert.match(writeLetter(result),/六条最短路线.*中间/)
 })
 
-test('keeping both sketches moves the task to week four and reconfirms the exact output', () => {
+test('keeping the two-method comparison moves the task to week four and reconfirms the exact output', () => {
   const asked = apply(sketch,{type:'confirmAction'})
   const later = apply(asked,{type:'negotiateSketch',choice:'later'})
   assert.equal(arrangement(later.run,'space')?.start,3)
   assert.equal(occupying(later.run,4,'student')?.card,'space')
-  assert.match(studentConfirmation(later.run)?.response ?? '',/第 4 周.*简图/)
+  assert.match(studentConfirmation(later.run)?.response ?? '',/第 4 周.*方格路线解题笔记/)
   const blocked = play([{type:'buffer',start:3},{type:'confirmAction'}],sketch)
   assert.throws(()=>apply(blocked,{type:'negotiateSketch',choice:'later'}),/备考缓冲/)
 })
 
-test('the same event leads to cost comparison or pre-exam physics based on the follow-up', () => {
+test('the same event leads to probability experiment or pre-exam maths revision based on the follow-up', () => {
   for (const [opening,choice,card,start,output] of [
-    ['method','cost','economics',1,/成本、座位数/],
-    ['team','study','study',0,/两道物理错题/]
+    ['method','cost','economics',1,/抛掷记录.*随机波动/],
+    ['team','study','study',0,/两道数学概率错题/]
   ] as const) {
     const game = play([
       {type:'intro'},{type:'file',id:'project'},{type:'interviewOpen',choice:opening},

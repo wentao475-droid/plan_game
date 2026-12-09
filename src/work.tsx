@@ -7,6 +7,8 @@ import { canDeepen, canRepair, clueText, tutorialGoal } from './game'
 import { fileToReview, hasNewCluePair } from './guide'
 import type { Screen } from './main'
 import { Conversation } from './dialogue'
+import type { ChatChoice } from './dialogue'
+import type { Action } from './game'
 import { canTalkToFamily, studentHeard } from './unlocks'
 import { DecisionHint, Recommended } from './decision-hint'
 
@@ -29,75 +31,81 @@ export function Reception({game, act, go, focus}: Screen) {
     : interview ? openings[interview.opening].reply : ''
   if (interview) studentLines[0] = {speaker:'林露',text:interviewReply}
   if(r.expression===2 && !interview) studentLines.push({speaker:'林露',text:dialogue.private})
+  const reply = (text:string, action:Action, recommended=false): ChatChoice => ({text,send:()=>act(action),recommended})
+  const choices: ChatChoice[] = []
+  const moreChoices: ChatChoice[] = []
+  if (!r.student) {
+    for (const choice of Object.keys(openings) as (keyof typeof openings)[]) {
+      choices.push(reply(openings[choice].question,{type:'interviewOpen',choice}))
+    }
+    moreChoices.push(reply('最近做哪件事最投入？',{type:'student',choice:'open'},!hasProjectQuestion))
+    if (r.opened.includes('grades')) moreChoices.push(reply('数学阶段测评后，模拟考前最想补哪一块？',{type:'student',choice:'grades'}))
+    moreChoices.push(reply('夏令营里的概率实验，你最想弄清什么？',{type:'student',choice:'engaged'}))
+    moreChoices.push(reply('那我们就先按数学专业准备吧。',{type:'student',choice:'default'}))
+  } else if (interview && !interview.interpretation) {
+    for (const choice of Object.keys(interpretations) as (keyof typeof interpretations)[]) {
+      choices.push(reply(interpretations[choice],{type:'interviewInterpret',choice}))
+    }
+  } else if (interview && !interview.scope) {
+    for (const choice of availableProposals(interview)) {
+      choices.push(reply(`要不要试试「${proposals[choice].label}」？`,{type:'interviewPropose',choice}))
+    }
+  }
+  const needsSharing = !interview && r.expression===2 && !r.share
+  if (needsSharing) {
+    choices.push(reply('这段私谈先留在事务所。',{type:'share',value:'private'},true))
+    choices.push(reply('我只转述你想比较两个方向。',{type:'share',value:'summary'}))
+  }
+  if (canDeepen(r)) {
+    choices.push(reply('这个月你愿意先试什么，大概能留出多少时间？',{type:'deepen'},shouldDeepen))
+  }
+
+  const parentChoices: ChatChoice[] = []
+  if (!r.parent) {
+    parentChoices.push(reply('您最担心什么会被耽误？',{type:'parent',choice:'concern'},true))
+    if (r.opened.includes('family')) parentChoices.push(reply('问卷里提到怕影响备考，模拟考前有哪些安排要保留？',{type:'parent',choice:'questionnaire'}))
+    parentChoices.push(reply('现阶段，我们可以先留一份探索草案。',{type:'parent',choice:'explore'}))
+    parentChoices.push(reply('那我们就替林露定下数学专业吧。',{type:'parent',choice:'lock'}))
+  }
+  if (r.parent && !r.bookedFamily && !r.promise) {
+    parentChoices.push(reply('我们约个时间，一起回看林露做的结果好吗？',{type:'bookFamily'},true))
+  }
+  if (canRepair(r)) parentChoices.push(reply('我来澄清一下，目前专业方向还没有确定。',{type:'repairParent'},r.promise))
+
   return <>
     {familyAvailable && <nav className="tab-strip" aria-label="会谈对象">
       <button className={!selectingParent ? 'chosen' : ''} aria-pressed={!selectingParent} onClick={() => setGuest('student')}>林露 · 私谈</button>
       <button className={selectingParent ? 'chosen' : ''} aria-pressed={selectingParent} disabled={!r.student} onClick={() => setGuest('parent')}>林妈妈 · 家庭确认</button>
     </nav>}
-    {!selectingParent ? <Conversation key={`student-${r.student ?? 'question'}-${r.deepened}`} context={interview ? `林露 · 私谈第 ${interview.interpretation ? 3 : 2} 轮` : '林露 · 单独会谈'} lines={studentLines}>
-      {!r.student && <>
-        <DecisionHint>{hasProjectQuestion ? '带着阅读角记录，从一个细节问起。' : '林露提到曾和同学挪过阅读角的桌椅。你想从哪句话问起？'}</DecisionHint>
-        <div className="choice-stack" aria-label="第一轮 · 从哪儿问起">
-          {(Object.keys(openings) as (keyof typeof openings)[]).map(choice=><button key={choice} onClick={()=>act({type:'interviewOpen',choice})}>{openings[choice].question}<ChevronRight size={16}/></button>)}
-        </div>
-        <details className="alternate"><summary>从学业或其他经历问起</summary><div className="choice-stack">
-          <button className={!hasProjectQuestion ? 'guide-target' : ''} onClick={() => act({type:'student',choice:'open'})}>最近做哪件事最投入？<span className="choice-aside">{!hasProjectQuestion && <Recommended/>}<ChevronRight size={16}/></span></button>
-          {r.opened.includes('grades') && <button onClick={() => act({type:'student',choice:'grades'})}>物理阶段测评后，模拟考前最想补哪一块？<ChevronRight size={16}/></button>}
-          <button onClick={() => act({type:'student',choice:'engaged'})}>问她喜欢经济里的什么<ChevronRight size={16}/></button>
-          <button onClick={() => act({type:'student',choice:'default'})}>先把经济当作默认方向聊<ChevronRight size={16}/></button>
-        </div></details>
-      </>}
-      {interview && !interview.interpretation && <div className="choice-stack" aria-label="第二轮 · 说出你的理解">
-        {(Object.keys(interpretations) as (keyof typeof interpretations)[]).map(choice=><button key={choice} onClick={()=>act({type:'interviewInterpret',choice})}>{interpretations[choice]}<ChevronRight size={16}/></button>)}
-      </div>}
-      {interview?.interpretation && !interview.scope && <div className="choice-stack" aria-label="第三轮 · 谈任务范围">
-        {availableProposals(interview).map(choice=><button key={choice} onClick={()=>act({type:'interviewPropose',choice})}>{proposals[choice].label}<ChevronRight size={16}/></button>)}
-      </div>}
-      {!interview && r.expression === 2 && !r.share && <>
-        <DecisionHint>建议选<strong>「私谈保留在事务所」</strong>。林露想暂时把笔记本留在这里。若需要和妈妈同步，只分享她同意转述的概要。</DecisionHint>
-        <div className="button-row left">
-          <button className="button primary" onClick={() => act({type:'share',value:'private'})}>私谈保留在事务所<Recommended/></button>
-          <button className="button secondary" onClick={() => act({type:'share',value:'summary'})}>只转述想比较方向</button>
-        </div>
-      </>}
+    <div hidden={selectingParent}><Conversation context="林露 · 单独会谈" lines={studentLines} choices={choices} moreChoices={moreChoices}>
+      {!r.student && <DecisionHint>{hasProjectQuestion ? '带着数学夏令营记录，从她记得的一道题问起。' : '林露提到参加过一次数学夏令营。你想从哪句话问起？'}</DecisionHint>}
+      {needsSharing && <DecisionHint>林露想暂时把笔记本留在这里。需要和妈妈同步时，只分享她同意转述的概要。</DecisionHint>}
       {r.share && <p className="soft-note"><LockKeyhole size={16}/> {r.share === 'summary' ? '只可转述「想先比较两个方向」。' : '已约定把私谈留在事务所。'}</p>}
-      {canDeepen(r) && <div className="callout action-note"><div><strong>再留一会儿，听她说完</strong><p>{shouldDeepen ? '刚才听到了线索。再问她本月愿意试什么，才知道该排哪一项。' : '还可以追问她愿不愿意多试一个方向。'}</p></div><button className={`button ${shouldDeepen?'primary':'secondary'}`} onClick={() => act({type:'deepen'})}>确认意愿与可用时间{shouldDeepen && <Recommended/>}</button></div>}
       {r.student && (!interview || interview.scope) && <div className="button-row">
-        <button className={`button ${shouldDeepen || (!interview && r.expression===2 && !r.share)?'secondary':'primary'}`} onClick={() => {
-          if (studentHeard(r) || act({type:'tutorial',step:'studentHeard'})) go('plan')
-        }}>安排月度计划<ArrowRight size={17}/></button>
+        <button className={`button ${shouldDeepen || needsSharing?'secondary':'primary'}`} onClick={() => {
+          if (studentHeard(r) || act({type:'tutorial',step:'studentHeard'})) go(null)
+        }}>结束本轮沟通<ArrowRight size={17}/></button>
       </div>}
-    </Conversation> : <Conversation key={`parent-${r.parent ?? 'question'}-${r.bookedFamily}-${r.repaired}`} context="林妈妈 · 家庭确认" lines={[{speaker:'林妈妈',text:r.repaired && !r.bookedFamily ? dialogue.correction : r.bookedFamily ? dialogue.familyWindow : parentLine ?? dialogue.parent}]}>
-      {!r.parent && <>
-        <DecisionHint>先选<strong>「问最担心耽误什么」</strong>。{r.links.includes('workload') ? '问卷和成绩单都说明了备考的背景，具体要为考试和作业留多少时间，可以直接问妈妈。' : '先把备考顾虑问清，才知道探索能留多少时间。'}</DecisionHint>
-        <div className="choice-stack">
-          <button className="guide-target" onClick={() => act({type:'parent',choice:'concern'})}>问最担心耽误什么<span className="choice-aside"><Recommended/><ChevronRight size={16}/></span></button>
-          {r.opened.includes('family') && <button onClick={() => act({type:'parent',choice:'questionnaire'})}>问卷里提到怕影响备考，模拟考前有哪些安排要保留？<ChevronRight size={16}/></button>}
-          <button onClick={() => act({type:'parent',choice:'explore'})}>说明现阶段可以留一份探索草案<ChevronRight size={16}/></button>
-          <button onClick={() => act({type:'parent',choice:'lock'})}>先替林露定下经济<ChevronRight size={16}/></button>
-        </div>
-      </>}
-      {r.parent && !r.bookedFamily && <div className="callout action-note">
-        <div><strong>一起看一眼空日历</strong><p>{r.promise ? '妈妈按已经定下方向来安排，只愿第四周碰面。' : '聊清试做规模，预留第三周的家庭复盘窗口。'}</p></div>
-        <button className={`button ${r.promise?'secondary':'primary'}`} disabled={r.promise} onClick={() => act({type:'bookFamily'})}>确认家庭复盘时间{!r.promise && <Recommended/>}</button>
-      </div>}
-      {canRepair(r) && <div className="callout action-note"><div><strong>再和妈妈对一次口径</strong><p>{r.promise ? '妈妈以为专业已经定下。先说明这次只约定一项月度行动，专业方向仍在探索。' : '说明哪些事情还待确认，再谈备考安排。'}</p></div><button className={`button secondary${r.promise?' guide-target':''}`} onClick={() => act({type:'repairParent'})}>当场澄清{r.promise && <Recommended/>}</button></div>}
+    </Conversation></div>
+    {familyAvailable && <div hidden={!selectingParent}><Conversation context="林妈妈 · 家庭确认" choices={parentChoices}
+      lines={[{speaker:'林妈妈',text:r.repaired && !r.bookedFamily ? dialogue.correction : r.bookedFamily ? dialogue.familyWindow : parentLine ?? dialogue.parent}]}>
+      {!r.parent && <DecisionHint>{r.links.includes('workload') ? '问卷和成绩单提供了背景。可以问林妈妈，具体要给备考留多少时间。' : '先把备考顾虑问清，才知道探索能留多少时间。'}</DecisionHint>}
       {r.parent && <div className="button-row">
         <button className="button secondary" onClick={() => go(null)}>回到事务所</button>
         <button className="button primary" onClick={() => go('plan')}>去月度计划<ArrowRight size={17}/></button>
       </div>}
-    </Conversation>}
+    </Conversation></div>}
   </>
 }
 
 const fileQuestions: Record<FileId,string> = {
-  project:'和林露聊阅读角的动线',
+  project:'和林露聊夏令营里最想再试的一件事',
   grades:'问林露模拟考前最想补哪一块',
   family:'问林妈妈模拟考前有哪些安排要保留'
 }
 
 const noteUses: Record<FileId, string> = {
-  project:'现在可以问林露为什么调整阅读角。和家庭问卷对照，还能看出她和家人各自关心什么。',
+  project:'现在可以问林露哪道夏令营的题回家后还在想。和家庭问卷对照，还能看出她和家人各自关心什么。',
   family:'家长的备考顾虑已记下。可以和林露的活动或阶段成绩放在一起对照。',
   grades:'阶段成绩已记下。可以和家庭问卷对照，也可以等老师回信后核对预估。'
 }
@@ -135,13 +143,13 @@ export function Desk({game, act, go, focus}: Screen) {
   return <>
     <div className="student-folder planning-record">
       <div className="portrait portrait-lin"/>
-      <div><strong>林露</strong><p>A-Level Year 12 · 英国本科方向</p><small>数学 · 经济 · 物理</small></div>
+      <div><strong>林露</strong><p>A-Level Year 12 · 英国本科</p><small>选课 · 数学、经济、物理<br/>意向 · 数学相关，具体方向待探索</small></div>
       <span className="paper-tag">已提交</span>
     </div>
     <h3 className="section-title"><Files size={18}/> 已提交资料</h3>
     {!r.ending && <p className="muted">本次还剩 {r.ap} 个准备时段。研读一份新资料用 1 个时段，预览、重读和摘录免费。</p>}
     {firstFile && <p className="soft-note">{tutorialGoal}</p>}
-    {!r.ending && r.ap > 0 && <DecisionHint>推荐从<strong>「阅读角活动记录」</strong>开始。想先了解学业可以看成绩单，想了解家庭顾虑可以看问卷。也可以先会谈，留一个时段核验课程。</DecisionHint>}
+    {!r.ending && r.ap > 0 && <DecisionHint>推荐从<strong>「数学夏令营记录」</strong>开始。想先了解学业可以看成绩单，想了解家庭顾虑可以看问卷。也可以先会谈，留一个时段核验课程。</DecisionHint>}
     {!r.ending && !active && recommendedFile && !readyToCompare && <p className="soft-note"><NotebookPen size={17}/> {r.opened.includes(recommendedFile) ? `打开${files[recommendedFile].title}，把已找到的信息摘录下来。` : `可以先看${files[recommendedFile].title}。看看这份资料能帮你问清什么。`}</p>}
     <div className="document-grid">
       {(Object.keys(files) as FileId[]).map(id => <button className={`document-tile ${active === id ? 'selected' : !active && recommendedFile === id && !readyToCompare && !r.ending ? 'guide-target' : ''}`} key={id} onClick={() => setActive(active === id ? null : id)} aria-expanded={active === id}>
@@ -162,7 +170,7 @@ export function Desk({game, act, go, focus}: Screen) {
     </section>}
     {!!r.pinned.length && <>
       <h3 className="section-title guide-anchor" ref={cluesSection} tabIndex={-1}><Link2 size={18}/> 线索板</h3>
-      {!r.ending && <p className="muted">{readyToCompare && !first && r.pinned.includes('project') && r.pinned.includes('family') && !r.links.includes('interests') ? '试着点选「阅读角活动记录」和「家庭问卷」摘出的两张便签，看看林露做的事和妈妈关心的事有什么差别。' : r.pinned.length < 2 ? '再摘录一张便签就能对照。' : first ? '选第二张便签，看看它们能帮你问清什么。' : '点两张便签，准备一个想问清的问题。对照免费，也可以稍后再做。'}</p>}
+      {!r.ending && <p className="muted">{readyToCompare && !first && r.pinned.includes('project') && r.pinned.includes('family') && !r.links.includes('interests') ? '试着点选「数学夏令营记录」和「家庭问卷」摘出的两张便签，看看林露做的事和妈妈关心的事有什么差别。' : r.pinned.length < 2 ? '再摘录一张便签就能对照。' : first ? '选第二张便签，看看它们能帮你问清什么。' : '点两张便签，准备一个想问清的问题。对照免费，也可以稍后再做。'}</p>}
       <div className="clues">{r.pinned.map(id => {
         const link = first ? readCluePair(first,id)?.link : undefined
         return <button key={id} className={first === id ? 'picked' : link && !r.links.includes(link) ? 'guide-target' : ''} aria-pressed={first === id} disabled={!!r.ending} onClick={() => connect(id)}><Pin size={15}/>{clueText(id)}</button>

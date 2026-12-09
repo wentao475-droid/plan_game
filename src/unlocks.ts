@@ -3,7 +3,8 @@ import type { Game, Run } from './game.ts'
 import type { Panel } from './modules'
 
 export function studentHeard(run: Run) {
-  return !!run.student && (!run.interview || !!run.interview.scope) && (!run.tutorial || run.tutorial.includes('studentHeard') || run.planOpened)
+  if (run.interview) return !!run.student && !!run.interview.scope
+  return !!run.student && (!run.tutorial || run.tutorial.includes('studentHeard') || run.planOpened)
 }
 
 export function feedbackSeen(run: Run) {
@@ -15,13 +16,13 @@ export function canTalkToFamily(run: Run) {
 }
 
 export function canOpenPanel(game: Game, panel: Panel) {
-  const {run,profile} = game
+  const {run} = game
   switch (panel) {
     case 'settings': case 'help': case 'reception': return true
     case 'desk': return run.intro
     case 'agenda': return run.pinned.length>0 || !!run.student
     case 'plan': return studentHeard(run) || !!run.ending
-    case 'handbook': return !!run.tutorial?.includes('research') || run.verified.length>0 || (!run.tutorial && !!arrangement(run,'check')) || (feedbackSeen(run) && profile.placed.includes('shelf'))
+    case 'handbook': return true
     case 'mail': return run.ending ? feedbackSeen(run) : studentHeard(run) || run.readMock || teacherLetter(run)
     case 'delivery': return !run.ending && studentHeard(run) && (run.planOpened && (!!primaryAction(run) || !!run.tutorial?.includes('preview')))
     case 'feedback': return !!run.ending

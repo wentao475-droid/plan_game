@@ -16,8 +16,8 @@ function delivered() {
 
 test('the student and parent respond to the actual mismatch shown in the submitted plan', () => {
   const result = outcomeFeedback(delivered())
-  assert.match(result.student,/第 3 周的「专业探索 · 建筑方向」/)
-  assert.match(result.parent,/核对经济.*没有这个方向/)
+  assert.match(result.student,/第 3 周的「专业探索 · 数学推理」/)
+  assert.match(result.parent,/核对统计应用.*没有这个方向/)
   assert.ok(result.improvements.some(item => item.problem.includes('没有安排这个方向的试做')))
   assert.ok(result.improvements.some(item => item.problem.includes('尚无已核验')))
   assert.equal(result.complete,false)
@@ -56,7 +56,7 @@ test('privacy breaches receive a direct response and an actionable correction', 
   assert.match(result.improvements[0].problem,/超出了林露授权/)
 })
 
-test('study and post-exam architecture require an explicit checkpoint and a pending route counts as documented', () => {
+test('study and post-exam mathematical reasoning require an explicit checkpoint and a pending route counts as documented', () => {
   let game = apply(newGame(),{type:'intro'})
   game = apply(game,{type:'file',id:'project'})
   game = apply(game,{type:'student',choice:'linked'})
@@ -68,7 +68,7 @@ test('study and post-exam architecture require an explicit checkpoint and a pend
   assert.equal(primaryAction(game.run),undefined)
   assert.match(planGaps(game.run).join(''),/先看哪项成果/)
   const reply = placementResponse(game.run,'space',1)
-  assert.match(reply,/模拟考后.*两种摆法/)
+  assert.match(reply,/模拟考后.*两种数路线的方法/)
   game = apply(game,{type:'priority',card:'space'})
   game = apply(game,{type:'confirmAction'})
   game = apply(game,{type:'deliver',mode:'explore'})
@@ -81,8 +81,8 @@ test('study and post-exam architecture require an explicit checkpoint and a pend
   assert.equal(evidence.find(([,label])=>label.includes('目标入学年份'))?.[0],null)
   const feedback = outcomeFeedback(game.run)
   assert.notEqual(feedback.student,reply)
-  assert.match(feedback.student,/圈出了窗边/)
-  assert.match(writeLetter(game.run),/蓝线.*雨天/)
+  assert.match(feedback.student,/画好了方格/)
+  assert.match(writeLetter(game.run),/六条最短路线.*小程序/)
   assert.equal(feedback.parent,'')
   assert.equal(responseParticipants(game.run),'林露')
 })
@@ -92,20 +92,20 @@ test('grades and family questions depend on their own documents and use the info
   assert.throws(()=>apply(game,{type:'student',choice:'grades'}),/先研读阶段成绩单/)
   game = apply(game,{type:'file',id:'grades'})
   game = apply(game,{type:'student',choice:'grades'})
-  assert.match(placementResponse(game.run,'study',0),/物理错题/)
+  assert.match(placementResponse(game.run,'study',0),/数学概率错题/)
   const planned = [
     {type:'openPlan'},{type:'place',card:'study',start:0,lane:'student'},{type:'confirmAction'},{type:'deliver',mode:'explore'}
   ] as const
   const delivered = planned.reduce((current,action)=>apply(current,action),game).run
-  assert.match(studentConfirmation(delivered)?.response ?? '',/第 1 周.*两道物理错题的订正记录/)
-  assert.match(outcomeFeedback(delivered).student,/两道物理错题/)
-  assert.match(writeLetter(delivered),/受力图/)
+  assert.match(studentConfirmation(delivered)?.response ?? '',/第 1 周.*两道数学概率错题的订正记录/)
+  assert.match(outcomeFeedback(delivered).student,/两道数学概率错题/)
+  assert.match(writeLetter(delivered),/两次抽取之间没有放回/)
   assert.throws(()=>apply(game,{type:'parent',choice:'questionnaire'}),/先研读家庭问卷/)
   game = apply(game,{type:'file',id:'family'})
   game = apply(game,{type:'parent',choice:'questionnaire'})
   assert.equal(game.run.ap,0)
   assert.equal(game.run.parentConcern,true)
-  assert.match(game.run.log.at(-1)?.response ?? '',/物理作业/)
+  assert.match(game.run.log.at(-1)?.response ?? '',/数学模拟卷/)
   assert.equal(responseParticipants(game.run),'林露和林妈妈')
 })
 

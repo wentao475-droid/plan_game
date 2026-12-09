@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Armchair, ArrowRight, BookHeart, BookOpen, CalendarDays, Check, ChevronRight, CircleHelp, ClipboardList, Clock3, Coins, LampDesk, Laptop, Leaf, LockKeyhole, Mail, MessageCircle, Moon, Pause, PawPrint, Play, Settings, Sprout, Sun, Sunset, X } from 'lucide-react'
 import { endings } from './content'
-import { apply, endingLine, primaryAction, spent, teacherLetter } from './game'
+import { apply, primaryAction, spent, teacherLetter } from './game'
 import type { Action, Game } from './game'
 import { nextStep } from './guide'
 import type { GuideFocus } from './guide'
@@ -15,7 +15,6 @@ import { modules } from './modules'
 import type { Panel } from './modules'
 import { Feedback } from './feedback'
 import { OfficeScene } from './office-scene'
-import { DialogueBox } from './dialogue'
 import { dayPeriods } from './daylight'
 import { canOpenPanel, canTalkToFamily, feedbackSeen, studentHeard } from './unlocks'
 import './styles.css'
@@ -24,7 +23,7 @@ import './office-scene.css'
 export type { Panel } from './modules'
 export type Go = (panel: Panel | null, focus?: GuideFocus) => void
 export type Act = (action: Action) => boolean
-type Detail = {title: string; body: ReactNode}
+type Detail = {title: string; body: ReactNode | ((screen: Screen) => ReactNode)}
 export type Screen = {game: Game; act: Act; go: Go; focus?: GuideFocus; openDetail: (detail: Detail, opener: HTMLElement) => void}
 
 function Overlay({panel, close, children, run, active = true, title}: {panel: Panel | 'detail'; close: () => void; children: ReactNode; run:Game['run']; active?: boolean; title?: string}) {
@@ -74,13 +73,16 @@ function Office({game, go, blocked, motionPaused, reducedMotion, departed, onDep
     }
   }, [])
   const step = nextStep(r)
-  const entrance = !leaving && (step.panel==='reception' || step.panel==='desk' || step.panel==='mail') ? step.panel : null
+  const planAvailable = !leaving && canOpenPanel(game,'plan')
+  const entrance = !leaving && (step.panel==='reception' || step.panel==='desk' || step.panel==='mail' || (step.panel==='plan' && planAvailable)) ? step.panel : null
   const newMail = canOpenPanel(game,'mail') && (r.ending ? !r.readLetter : !r.readMock || (teacherLetter(r) && !r.readTeacher))
   return <section className="office-area" aria-label="事务所房间">
     <div className={`stage day-${r.day}${r.ending ? ' epilogue' : ''}`}
       data-running={running} data-motion={reducedMotion ? 'reduced' : 'full'} data-work-phase={phase}>
       <OfficeScene running={running} motion={!motionPaused && !reducedMotion} blocked={blocked} appointmentClosed={appointmentClosed} onDepartureComplete={onDepartureComplete}
-        hasMail={newMail} furniture={p.placed} phase={phase} entrance={entrance} entranceLabel={step.button} onEnter={target => go(target,step.focus)}/>
+        hasMail={newMail} furniture={p.placed} phase={phase} entrance={entrance} entranceLabel={step.button}
+        handbookAvailable={!leaving && canOpenPanel(game,'handbook')} planAvailable={planAvailable}
+        onEnter={target => go(target,target==='handbook'?'manual':target===entrance ? step.focus : undefined)}/>
       <div className="scene-heading">
         <div className="eyeline"><Leaf size={14}/> 松枝巷 · 第一章</div>
         <h1>小鹿的秘密</h1>
@@ -90,7 +92,7 @@ function Office({game, go, blocked, motionPaused, reducedMotion, departed, onDep
           <small>{appointmentClosed ? '林露向你道别，本次记录已归档' : r.ending ? '记录已交付，等待完成道别' : period.note}</small>
         </div>
       </div>
-      {!leaving && canOpenPanel(game,'agenda') && <nav className="scene-tools" aria-label="预约工作簿">
+      {!leaving && canOpenPanel(game,'agenda') && <nav className="scene-tools" aria-label="事务所快捷入口">
         <button className="scene-tool module-daily" onClick={() => go('agenda')}>
           <Clock3 size={20}/><span>本次预约</span>
           <small>{appointmentClosed ? '本次预约已结束' : r.ending ? '本案已交付' : `准备剩余 ${r.ap} / 2 时段`}</small>
@@ -125,7 +127,7 @@ function Agenda({game, go}: Pick<Screen,'game' | 'go'>) {
     {label:'和林露单独聊聊',note:'本次预约 · 免费',panel:'reception',done:studentHeard(r),icon:Armchair},
     {label:'与林妈妈确认',note:'有家庭配合事项时进行',panel:'reception',focus:'parent',done:!!r.parent,icon:MessageCircle},
     {label:'查看学校通知',note:'信箱 · 了解模拟考安排',panel:'mail',done:r.readMock,icon:Mail},
-    {label:'申请资料库',note:'核验申请要求',panel:'handbook',done:r.verified.length>0,icon:BookOpen},
+    {label:modules.handbook.title,note:'核验申请要求',panel:'handbook',done:r.verified.length>0,icon:BookOpen},
     {label:'安排月度计划',note:'安排执行时间和下次回看的成果',panel:'plan',done:!!primaryAction(r),icon:CalendarDays},
     {label:'确认与交付',note:'确认下次检查点后交付',panel:'delivery',icon:ClipboardList}
   ]
@@ -139,7 +141,6 @@ function Agenda({game, go}: Pick<Screen,'game' | 'go'>) {
     <div className="agenda-cap"><BookHeart size={15}/> 预约结果</div>
     <h2>{endings[r.ending].title}</h2>
     <p>{endings[r.ending].subtitle}</p>
-    <DialogueBox speaker={endingLine(r).speaker} text={endingLine(r).text} context="交付会谈摘录" compact/>
     <div className="letter-seal"><Mail size={40}/><Sprout size={19}/></div>
     <p className="muted">{r.readLetter ? '林露的来信已收进纪念册。' : '窗边的信箱竖起了小旗。'}</p>
     <button className="button primary wide" onClick={() => go('mail')}>{r.readLetter ? '重读林露的信' : '打开信箱'}<ArrowRight size={18}/></button>
@@ -148,7 +149,7 @@ function Agenda({game, go}: Pick<Screen,'game' | 'go'>) {
       <button className="button secondary" onClick={() => go('plan')}><CalendarDays size={16}/> 月度沟通记录</button>
       <button className="button secondary" onClick={() => go('closet')}><LampDesk size={16}/> 布置事务所</button>
       <button className="button secondary" onClick={() => go('report')}><ClipboardList size={16}/> 专业复盘</button>
-      {canOpenPanel(game,'handbook') && <button className="button secondary" onClick={()=>go('handbook','samples')}><BookOpen size={16}/> 申请资料库</button>}
+      <button className="button secondary" onClick={()=>go('handbook','manual')}><BookOpen size={16}/> {modules.handbook.title}</button>
     </div>
   </aside>
 
@@ -287,7 +288,7 @@ function App() {
       </div>
     </Overlay>}
     {detail && <Overlay panel="detail" title={detail.title} close={closeDetail} run={r}>
-      <div className="dialog-body">{detail.body}</div>
+      <div className="dialog-body">{typeof detail.body==='function' ? detail.body(screen) : detail.body}</div>
       <div className="button-row dialog-actions"><button className="button primary" onClick={closeDetail}>返回</button></div>
     </Overlay>}
   </>

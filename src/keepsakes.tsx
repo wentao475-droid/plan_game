@@ -1,29 +1,33 @@
-import { interpretationReply, interpretations, openings, proposals } from './interview'
+import { interpretationReply, interpretations, openings, proposalReply, proposals } from './interview'
 import { useState } from 'react'
 import { Archive, ArrowRight, BookHeart, BookOpen, CalendarDays, Check, ClipboardList, Coins, ExternalLink, LampDesk, Leaf, LockKeyhole, Mail, Map, NotebookPen, Pin, Sprout } from 'lucide-react'
 import { assess } from './assessment'
 import { endings, furniture, mockNote, routes, teacherClue, teacherNote, ucas } from './content'
 import type { Ending, Furniture, Route } from './content'
-import { endingLine, primaryAction, studentConfirmation, teacherLetter, writeLetter } from './game'
+import { endingLine, primaryAction, teacherLetter, writeLetter } from './game'
 import type { Screen } from './main'
 import { Summary } from './plan'
 import { responseParticipants } from './outcome'
-import { DialogueBox } from './dialogue'
+import { Conversation } from './dialogue'
+import { canOpenPanel } from './unlocks'
+import type { DialogueLine } from './dialogue'
 
-function ReadingCornerSketches() {
-  return <div className="reading-sketches" aria-label="林露画的两种阅读角摆法">
-    {[
-      {id:'parallel',caption:'桌子并排靠窗，蓝线沿中间走道通向窗边。'},
-      {id:'turned',caption:'桌子转向书架，窗边留出等座的位置。'}
-    ].map(({id,caption})=><figure key={id}>
-      <div className={`reading-sketch sketch-${id}`} aria-hidden="true">
-        <span className="sketch-window">窗边</span><span className="sketch-door">门口</span>
-        <span className="sketch-shelf">书架</span>
-        <i className="sketch-table table-left"/><i className="sketch-table table-right"/>
-        <i className="sketch-path"/>
-      </div>
-      <figcaption>{caption}</figcaption>
-    </figure>)}
+function RouteNotes() {
+  return <div className="math-notes" aria-label="林露的两种最短路线解法">
+    <figure>
+      <figcaption>逐条列举</figcaption>
+      <p>每条路线恰好向右两步、向下两步，共六种顺序。</p>
+      <ul className="route-patterns" aria-label="六条最短路线">
+        {['右右下下','右下右下','右下下右','下右右下','下右下右','下下右右'].map(pattern=><li key={pattern}>{pattern}</li>)}
+      </ul>
+    </figure>
+    <figure>
+      <figcaption>逐格累加</figcaption>
+      <p>每格的走法数是左边和上边的走法数相加。</p>
+      <table className="route-grid" aria-label="从左上角到各格的最短路线数">
+        <tbody>{[[1,1,1],[1,2,3],[1,3,6]].map((row,y)=><tr key={y}>{row.map((count,x)=><td key={x}>{count}</td>)}</tr>)}</tbody>
+      </table>
+    </figure>
   </div>
 }
 
@@ -38,7 +42,7 @@ export function Bulletin({game, act, go}: Screen) {
         <h3>{ending.letter}</h3>
         {r.readLetter ? <>
           <p>猫咪老师：</p><p className="letter-text">{writeLetter(r)}</p>
-          {r.monthly && r.ending === 'A' && primaryAction(r)?.card === 'space' && r.interview?.scope !== 'observe' && <ReadingCornerSketches/>}
+          {r.monthly && r.ending === 'A' && primaryAction(r)?.card === 'space' && r.interview?.scope !== 'observe' && <RouteNotes/>}
           <p className="signature">林露</p>
         </> : <button className="button primary" onClick={() => act({type:'readLetter'})}><Mail size={17}/> 拆开林露的信</button>}
       </article>
@@ -130,8 +134,7 @@ export function Collection({game, act, go}: Screen) {
   </>
 }
 
-function HandBook({game}: Pick<Screen,'game'>) {
-  if (!game.profile.rewarded) return <div className="empty"><LockKeyhole size={26}/><p>完成首关后，申请手册会放进书架。</p></div>
+function HandBook() {
   return <>
     <div className="paper">
       <h3>阶段成绩与预估成绩</h3>
@@ -147,16 +150,16 @@ function HandBook({game}: Pick<Screen,'game'>) {
   </>
 }
 
-export function Research({game,act,go}: Screen) {
+export function Research({game,act,go,focus}: Screen) {
   const r=game.run
-  const [tab,setTab]=useState<'samples'|'manual'>('samples')
+  const [tab,setTab]=useState<'samples'|'manual'>(focus==='manual'?'manual':'samples')
   const [sample,setSample]=useState<Route | null>(null)
   return <>
-    <nav className="tab-strip" aria-label="资料库内容">
+    <nav className="tab-strip" aria-label="规划红宝书内容">
       <button className={tab==='samples'?'chosen':''} aria-pressed={tab==='samples'} onClick={()=>setTab('samples')}><NotebookPen size={16}/> 课程核验</button>
       <button className={tab==='manual'?'chosen':''} aria-pressed={tab==='manual'} onClick={()=>setTab('manual')}><BookOpen size={16}/> 申请手册</button>
     </nav>
-    {tab==='manual' ? <HandBook game={game}/> : <>
+    {tab==='manual' ? <HandBook/> : <>
       <p className="soft-note"><BookOpen size={18}/><span>{r.ending ? '本案核验记录已归档，可重读课程笔记。' : !r.intro ? '接待后可以核验课程样例。浏览样例及来源不占时段。' : `本次准备剩余 ${r.ap} 个时段。核验新样例用 1 个时段，重读免费。`}</span></p>
       <div className="document-grid samples">
         {(Object.keys(routes) as Route[]).map(id=><button key={id} className={`document-tile ${sample===id?'selected':''}`} aria-expanded={sample===id} onClick={()=>setSample(sample===id?null:id)}>
@@ -171,7 +174,7 @@ export function Research({game,act,go}: Screen) {
         {r.verified.includes(sample) ? <p className="soft-note" role="status"><Check size={17}/> 已存入规划笔记，可在月度计划中安排相应路线。</p> : !r.ending && <div className="button-row left"><button className="button primary" disabled={!r.intro || !r.ap} onClick={()=>act({type:'verify',id:sample})}><NotebookPen size={16}/>{`核验${routes[sample].label}样例 · 1 个时段`}</button></div>}
         {!r.ending && !r.verified.includes(sample) && <p className="muted">{!r.intro?'先接待林露，再进行核验。':!r.ap?'本次准备时段已用完，可以重读资料，或在草案中注明待核实。':''}</p>}
       </section>}
-      {(r.student || r.ending) && <div className="button-row"><button className="button secondary" onClick={()=>go('plan')}><CalendarDays size={17}/> {r.ending?'查看月度计划':'打开月度计划'}<ArrowRight size={17}/></button></div>}
+      {canOpenPanel(game,'plan') && <div className="button-row"><button className="button secondary" onClick={()=>go('plan')}><CalendarDays size={17}/> {r.ending?'查看月度计划':'打开月度计划'}<ArrowRight size={17}/></button></div>}
     </>}
   </>
 }
@@ -194,16 +197,27 @@ export function Ledger({game,go}: Screen) {
   </>
 }
 
-export function Report({game, go}: Screen) {
+export function Report({game, go, openDetail}: Screen) {
   const r = game.run
   if (!r.ending) return <div className="empty"><Archive size={29}/><p>草案交付后，可以在这里回看本局。</p></div>
   const result = assess(r)
+  const interview = r.interview
+  const interviewMessages: DialogueLine[] = []
+  if (interview) {
+    interviewMessages.push({speaker:'猫咪规划师',text:openings[interview.opening].question},{speaker:'林露',text:openings[interview.opening].reply})
+    if (interview.interpretation) interviewMessages.push({speaker:'猫咪规划师',text:interpretations[interview.interpretation]},
+      {speaker:'林露',text:interpretationReply(interview.opening,interview.interpretation)})
+    if (interview.proposed) interviewMessages.push({speaker:'猫咪规划师',text:`要不要试试「${proposals[interview.proposed].label}」？`},
+      {speaker:'林露',text:proposalReply(interview.proposed)})
+  }
   return <>
-    {r.interview && <section className="paper">
+    {interview && <section className="paper">
       <h3>这次怎样改了安排</h3>
-      <p><strong>我问到了什么</strong> · {openings[r.interview.opening].question} {openings[r.interview.opening].reply}</p>
-      {r.interview.interpretation && <p><strong>林露怎样补充或纠正</strong> · {interpretations[r.interview.interpretation]} {interpretationReply(r.interview.opening,r.interview.interpretation)}</p>}
-      {r.interview.proposed && <p><strong>我怎样调整安排</strong> · {r.interview.revision ? `原提议：${proposals[r.interview.proposed].label}。${r.interview.revision}` : `听完后提议：${proposals[r.interview.proposed].label}。`} {studentConfirmation(r)?.response ?? '具体约定待确认。'}</p>}
+      {interview.revision && <p>{interview.revision}</p>}
+      <button className="button secondary" onClick={event=>openDetail({
+        title:'私谈聊天记录',
+        body:<Conversation context="林露 · 仅内部" lines={interviewMessages}/>
+      },event.currentTarget)}>回看私谈</button>
     </section>}
     <h3 className="section-title"><ClipboardList size={18}/> 六维专业复盘</h3>
     <div className="report-top"><div><strong>{r.monthly ? (r.ending==='A'?'新手关通过':r.ending==='C'?'需要澄清承诺或授权':'行动待确认') : '综合复盘'}</strong><p>依据本次操作和交付记录。</p></div>{result.score !== null && <div><strong>{result.score}</strong><small> / 100</small></div>}</div>
@@ -220,8 +234,13 @@ export function Report({game, go}: Screen) {
     <details className="report-dim annex"><summary><strong><LockKeyhole size={16}/> 事务所行动记录 · 仅内部</strong></summary>
       <ol className="log-list">{r.log.map((entry,i) => {
         const delivered=entry.label==='交出第一份草案' || entry.label==='交付月度沟通记录'
-        const speaker=delivered ? endingLine(r).speaker : ({'接待林露和妈妈':'林妈妈','和林露单独聊聊':'林露','补谈林露':'林露','确认行动约定':'林露','询问行动约定':'林露','接林妈妈的电话':'林妈妈','与林妈妈确认':'林妈妈','给家里预留复盘窗口':'林妈妈','回拨并澄清方向待定':'林妈妈'} as Record<string,string>)[entry.label]
-        return <li key={i}><small>{r.monthly?'本次预约':`第 ${entry.day} 日`} {entry.private ? '· 私谈' : ''}</small><strong>{entry.label}</strong>{entry.response && (speaker ? <DialogueBox speaker={speaker} text={delivered?endingLine(r).text:entry.response} context="会谈记录" compact/> : <p>{entry.response}</p>)}</li>
+        const interviewReply=entry.private && interviewMessages.some(line=>line.speaker==='林露' && line.text===entry.response)
+        const speaker=delivered ? endingLine(r).speaker : interviewReply ? '林露' : ({'接待林露和妈妈':'林妈妈','和林露单独聊聊':'林露','补谈林露':'林露','确认行动约定':'林露','询问行动约定':'林露','接林妈妈的电话':'林妈妈','与林妈妈确认':'林妈妈','给家里预留复盘窗口':'林妈妈','回拨并澄清方向待定':'林妈妈'} as Record<string,string>)[entry.label]
+        const response=delivered ? endingLine(r).text : entry.response
+        return <li key={i}><small>{r.monthly?'本次预约':`第 ${entry.day} 日`} {entry.private ? '· 私谈' : ''}</small><strong>{entry.label}</strong>{response && (speaker ? <button className="button secondary" onClick={event=>openDetail({
+          title:'内部会谈记录',
+          body:<Conversation context={speaker} lines={[{speaker,text:response}]}/>
+        },event.currentTarget)}>查看会谈消息</button> : <p>{response}</p>)}</li>
       })}</ol>
     </details>
     <div className="button-row split">

@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { Armchair, BookHeart, BookOpen, Laptop, Mailbox } from 'lucide-react'
+import { Armchair, BookHeart, BookOpen, CalendarDays, Laptop, Mailbox } from 'lucide-react'
 import * as THREE from 'three'
 import { createOfficeWorld } from './office-world'
 import type { SceneTarget } from './office-world'
 import type { Furniture } from './content'
+import { modules } from './modules'
 
 type SceneProps = {
   running:boolean
@@ -16,10 +17,12 @@ type SceneProps = {
   phase:number
   entrance:SceneTarget | null
   entranceLabel:string
+  handbookAvailable:boolean
+  planAvailable:boolean
   onEnter:(target:SceneTarget)=>void
 }
 
-const targetIcons = {reception:Armchair,desk:Laptop,mail:Mailbox,handbook:BookOpen,collection:BookHeart}
+const targetIcons = {reception:Armchair,desk:Laptop,mail:Mailbox,handbook:BookOpen,collection:BookHeart,plan:CalendarDays}
 
 export function OfficeScene(props:SceneProps) {
   const host=useRef<HTMLDivElement>(null)
@@ -78,11 +81,13 @@ export function OfficeScene(props:SceneProps) {
         const label=labels.current[target as SceneTarget]
         if(!label) continue
         projection.copy(point).project(camera)
-        label.style.left=`${(projection.x*0.5+0.5)*width}px`
+        label.style.setProperty('--object-x',`${(projection.x*0.5+0.5)*width}px`)
         label.style.top=`${(-projection.y*0.5+0.5)*height}px`
       }
     }
 
+    const isAvailable=(target: SceneTarget) => target===state.current.entrance ||
+      (target==='handbook' && state.current.handbookAvailable) || (target==='plan' && state.current.planAvailable)
     const render=(now:number)=>{
       frame=0
       if(disposed || contextLost) return
@@ -123,7 +128,7 @@ export function OfficeScene(props:SceneProps) {
         transition=false
         const target=pendingEntry
         pendingEntry=null
-        if(target && target===state.current.entrance) state.current.onEnter(target)
+        if(target && isAvailable(target)) state.current.onEnter(target)
       }
       if(state.current.running || transition) frame=requestAnimationFrame(render)
     }
@@ -139,7 +144,7 @@ export function OfficeScene(props:SceneProps) {
       wake()
     }
     const enter=(target:SceneTarget)=>{
-      if(state.current.blocked || pendingEntry || target!==state.current.entrance) return
+      if(state.current.blocked || pendingEntry || !isAvailable(target)) return
       selected=target
       container.dataset.camera=target
       if(!state.current.motion){
@@ -179,7 +184,7 @@ export function OfficeScene(props:SceneProps) {
           if(object.userData.target) target=object.userData.target
           object=object.parent
         }
-        if(visible && target) return target===state.current.entrance ? target : null
+        if(visible && target) return isAvailable(target) ? target : null
       }
       return null
     }
@@ -243,7 +248,12 @@ export function OfficeScene(props:SceneProps) {
     if(previousBlocked.current && !props.blocked) controls.current?.reset()
     previousBlocked.current=props.blocked
     controls.current?.wake()
-  },[props.blocked,props.running,props.motion,props.appointmentClosed,props.hasMail,props.furniture,props.phase,props.entrance])
+  },[props.blocked,props.running,props.motion,props.appointmentClosed,props.hasMail,props.furniture,props.phase,props.entrance,props.handbookAvailable,props.planAvailable])
+
+  const entrances = new Map<SceneTarget,string>()
+  if (props.entrance) entrances.set(props.entrance,props.entranceLabel)
+  if (props.handbookAvailable) entrances.set('handbook',modules.handbook.title)
+  if (props.planAvailable) entrances.set('plan',modules.plan.title)
 
   return <div className={`office-three scene-${status}`} data-scene={status}>
     <div className="three-canvas" ref={host}/>
@@ -251,11 +261,10 @@ export function OfficeScene(props:SceneProps) {
     {status==='fallback' && props.appointmentClosed && <div className="room-closed-fallback" aria-hidden="true"/>}
     {status==='loading' && <div className="scene-loading"><span className="loading-paw"/>正在打开事务所…</div>}
     <nav className="object-labels" aria-label="事务所里的物品">
-      {props.entrance && [props.entrance].map(target=>{
+      {[...entrances].map(([target,label])=>{
         const Icon=targetIcons[target]
-        const label=props.entranceLabel
         return <button key={target} ref={node=>{if(node) labels.current[target]=node;else delete labels.current[target]}}
-          aria-label={label} className={`hotspot object-${target} hotspot-next${target==='mail'&&props.hasMail?' has-mail':''}`}
+          aria-label={label} className={`hotspot object-${target}${target===props.entrance?' hotspot-next':''}${target==='mail'&&props.hasMail?' has-mail':''}`}
           onClick={()=>status==='ready'?controls.current?.enter(target):props.onEnter(target)}>
           <Icon size={19}/><strong>{label}</strong>
           {target==='mail' && props.hasMail && <span className="new-dot" aria-label="有新信"/>}

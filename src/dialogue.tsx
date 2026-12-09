@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { ChevronLeft, ChevronRight, MessageCircle } from 'lucide-react'
+import { MessageCircle, Send } from 'lucide-react'
 import './dialogue.css'
 
 export type DialogueLine = {speaker:string; text:string}
@@ -40,58 +40,77 @@ export function CharacterAvatar({speaker}: {speaker:string}) {
   </div>
 }
 
-export function DialogueBox({speaker,text,context,compact=false,children}: DialogueLine & {context?:string; compact?:boolean; children?:ReactNode}) {
-  return <section className={`dialogue-box${compact?' dialogue-compact':''}${speaker==='旁白'?' dialogue-narration':''}`} aria-label={`${speaker}的对话`}>
-    <CharacterAvatar speaker={speaker}/>
-    <div className="dialogue-content"><div className="dialogue-nameplate"><strong>{speaker}</strong>{context && <small>{context}</small>}</div>
-      {text && <p className="dialogue-text">{text}</p>}{children}
+function DialogueBox({speaker,text}: DialogueLine) {
+  const outgoing = speaker === '猫咪规划师'
+  return <div className={`chat-message${outgoing?' chat-outgoing':''}${speaker==='旁白'?' chat-narration':''}`}>
+    {speaker!=='旁白' && <CharacterAvatar speaker={speaker}/>}
+    <div className="chat-message-content">
+      <div className="chat-sender"><strong>{speaker}</strong></div>
+      <p className="chat-bubble">{text}</p>
     </div>
-  </section>
-}
-
-function SpokenLine({line,onNext,hasNext,children}: {line:DialogueLine; onNext:()=>void; hasNext:boolean; children?:ReactNode}) {
-  const [shown,setShown]=useState(0)
-  const timerRef=useRef<number | undefined>(undefined)
-  const text=Array.from(line.text)
-  const done=shown>=text.length
-  useEffect(()=>{
-    const preference=window.matchMedia('(prefers-reduced-motion: reduce)')
-    if(preference.matches){setShown(text.length);return}
-    let count=0
-    setShown(0)
-    const timer=window.setInterval(()=>{count+=2;setShown(Math.min(count,text.length));if(count>=text.length) window.clearInterval(timer)},35)
-    timerRef.current=timer
-    const reveal=()=>{if(preference.matches){window.clearInterval(timer);setShown(text.length)}}
-    preference.addEventListener('change',reveal)
-    return ()=>{window.clearInterval(timer);preference.removeEventListener('change',reveal)}
-  },[line.text,text.length])
-  return <>
-    <div className="dialogue-current" data-revealed={done}>
-      <DialogueBox speaker={line.speaker} text="">
-        <div className="dialogue-typewriter">
-          <p className="dialogue-text dialogue-measure" aria-hidden="true">{line.text}</p>
-          <p className="dialogue-text" aria-hidden="true">{text.slice(0,shown).join('')}{!done && <span className="dialogue-caret"/>}</p>
-          <p className="sr-only" aria-live="polite" aria-atomic="true">{line.speaker}：{line.text}</p>
-        </div>
-        {(!done || hasNext) && <button className="dialogue-advance" onClick={()=>{
-          if(done) onNext()
-          else {window.clearInterval(timerRef.current);setShown(text.length)}
-        }}>{done?'继续':'显示完整台词'}<ChevronRight size={17}/></button>}
-      </DialogueBox>
-    </div>
-    {children && <div className={done?'dialogue-actions-ready':'dialogue-actions-pending'} aria-hidden={!done}>{children}</div>}
-  </>
-}
-
-export function Conversation({lines,context,children}: {lines:DialogueLine[]; context:string; children?:ReactNode}) {
-  const [index,setIndex]=useState(0)
-  const current=Math.min(index,lines.length-1)
-  const line=lines[current]
-  return <div className="conversation" aria-label={context}>
-    <div className="conversation-meta"><span>{context}</span><span>{current+1} / {lines.length}</span></div>
-    <SpokenLine key={`${current}-${line.speaker}-${line.text}`} line={line} hasNext={current<lines.length-1} onNext={()=>setIndex(current+1)}>
-      {current===lines.length-1 && children && <div className="dialogue-options"><div className="dialogue-options-label"><CharacterAvatar speaker="猫咪规划师"/><span>猫咪规划师 · 选择下一步</span></div>{children}</div>}
-    </SpokenLine>
-    {current>0 && <button className="dialogue-back" onClick={()=>setIndex(current-1)}><ChevronLeft size={15}/> 上一句</button>}
   </div>
+}
+
+export type ChatChoice = {text:string; send:()=>boolean; recommended?:boolean; disabled?:boolean}
+
+export function Conversation({lines,context,choices,moreChoices,children}: {
+  lines:DialogueLine[]; context:string; choices?:ChatChoice[]; moreChoices?:ChatChoice[]; children?:ReactNode
+}) {
+  const [draft,setDraft]=useState('')
+  const [history,setHistory]=useState<DialogueLine[]>([])
+  const [sentFrom,setSentFrom]=useState('')
+  const scroll=useRef<HTMLDivElement>(null)
+  const input=useRef<HTMLTextAreaElement>(null)
+  const inputId=useId()
+  const draftHintId=useId()
+  const scene=JSON.stringify(lines)
+  const fresh=scene===sentFrom ? [] : lines
+  const messages=[...history,...fresh]
+  const options=[...(choices ?? []),...(moreChoices ?? [])]
+  const selected=options.find(option=>!option.disabled && option.text===draft.trim())
+
+  useLayoutEffect(()=>{
+    const log=scroll.current
+    if (log) log.scrollTop=log.scrollHeight
+  },[scene,history.length])
+
+  function send() {
+    if (!selected || !selected.send()) return
+    setHistory([...messages,{speaker:'猫咪规划师',text:selected.text}])
+    setSentFrom(scene)
+    setDraft('')
+  }
+
+  const replyOptions=(items:ChatChoice[])=>items.map(option=><button key={option.text} type="button"
+    className="chat-choice" aria-pressed={option===selected} disabled={option.disabled}
+    onClick={()=>{setDraft(option.text);input.current?.focus()}}>
+    {option.text}{option.recommended && <small aria-hidden="true">推荐</small>}
+  </button>)
+
+  return <section className="conversation" aria-label={context}>
+    <div className="chat-heading"><MessageCircle size={17} aria-hidden="true"/><strong>{context}</strong></div>
+    <div className="chat-log" role="log" aria-label="聊天记录" ref={scroll} tabIndex={0}>
+      {messages.map((line,index)=><DialogueBox key={index} {...line}/>)}
+    </div>
+    {options.length>0 && <form className="chat-composer" onSubmit={event=>{event.preventDefault();send()}}>
+      <div className="chat-choices" aria-label="选择回复">
+        {replyOptions(choices ?? [])}
+        {!!moreChoices?.length && <details><summary>其他回复</summary>{replyOptions(moreChoices)}</details>}
+      </div>
+      <div className="chat-compose-row">
+        <label className="sr-only" htmlFor={inputId}>回复草稿</label>
+        <textarea id={inputId} ref={input} rows={2} value={draft} placeholder="点选一句回复，或输入选项中的话"
+          onChange={event=>setDraft(event.target.value)} aria-describedby={draft.trim() && !selected ? draftHintId : undefined}
+          onKeyDown={event=>{
+            if (event.key==='Enter' && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode!==229) {
+              event.preventDefault()
+              send()
+            }
+          }}/>
+        <button type="submit" className="button primary" disabled={!selected}><Send size={16}/> 发送</button>
+      </div>
+      {draft.trim() && !selected && <p id={draftHintId} className="chat-hint">请选择或输入一条可用回复。</p>}
+    </form>}
+    {children && <div className="chat-actions">{children}</div>}
+  </section>
 }

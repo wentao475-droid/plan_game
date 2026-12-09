@@ -5,7 +5,7 @@ import type { Run } from './game.ts'
 import type { Panel } from './modules'
 import { feedbackSeen, studentHeard } from './unlocks.ts'
 
-export type GuideFocus = FileId | 'clues' | 'samples' | 'parent'
+export type GuideFocus = FileId | 'clues' | 'samples' | 'manual' | 'parent' | 'plan-repair'
 type Step = { panel: Panel; title: string; detail: string; button: string; focus?: GuideFocus }
 
 export function fileToReview(run: Run) {
@@ -24,11 +24,11 @@ export function hasNewCluePair(run: Run) {
 export function monthlyTaskSuggestion(run: Run) {
   if (run.student === 'engaged') return {
     card:'economics',
-    reason:'林露说自己喜欢观察价格和销量的变化，可以让她比较两种改造方案的成本。'
+    reason:'林露对硬币实验的结果感到好奇，可以让她比较两组数据，想想随机波动。'
   } as const
   if (run.expression === 2) return {
     card:'space',
-    reason:'林露愿意试试空间设计，可以先画一张阅读角的布局简图。'
+    reason:'林露愿意继续做夏令营的方格题，可以先比较两种数路线的方法。'
   } as const
   return {
     card:'study',
@@ -47,7 +47,7 @@ export function nextStep(run: Run): Step {
     return {panel:'reception', title:run.pinned.length ? '带着线索和林露聊聊' : '开始本月沟通', detail:'问问她这个月想做什么，以及备考前后有多少时间。', button:'和林露聊聊'}
   }
   if (!studentHeard(run)) return {panel:'reception',title:'听完林露的回应',detail:'她正在说这次愿意尝试什么。',button:'继续与林露沟通'}
-  if (!run.planOpened || (!primaryAction(run) && !run.tutorial?.includes('preview'))) return {panel:'plan', title:'安排林露的月度行动', detail:'排好时间，并约定下次见面先回看哪项成果。', button:'安排月度计划'}
+  if (!run.planOpened || (!primaryAction(run) && !run.tutorial?.includes('preview'))) return {panel:'plan', title:run.planOpened ? '安排林露的月度行动' : '月度计划已开放', detail:'点右墙计划板上方的「月度计划」，排好时间，选定下次见面先回看的成果。', button:'月度计划'}
   if (!primaryAction(run)) return {panel:'delivery', title:'记录待确认的事项', detail:'可以先交付这次讨论的内容，留待下次确认本月行动。', button:'继续待确认记录'}
   return {panel:'delivery', title:'确认本次月度沟通记录', detail:'核对行动、日历和下次要看的成果，再交付记录。', button:'确认与交付'}
 }

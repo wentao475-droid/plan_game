@@ -5,16 +5,16 @@ import type { Run } from './game.ts'
 export function placementResponse(run: Run, card: 'study' | 'space' | 'economics', start: number) {
   const week = slotWeeks[start]
   if (run.interview?.scope === 'sketch' && week === 3) return '第 3 周我只有十分钟，预览时我们再商量是做小一点，还是往后挪。'
-  if (run.interview?.scope === 'observe') return '这周我可以留十分钟。先记下从哪儿进来、在哪儿停。'
-  if (run.interview?.scope === 'study') return '考前那一段就先给两道物理错题吧。'
+  if (run.interview?.scope === 'observe') return '这周我可以留十分钟。够我数一个小方格里的路线，记下一个还没想通的问题。'
+  if (run.interview?.scope === 'study') return '考前那一段就先给两道数学概率错题吧。'
   if (card === 'study') return run.student === 'grades'
-    ? `第 ${week} 周可以先留着。我们可以从那两道物理错题开始商量。`
+    ? `第 ${week} 周可以先留着。我们可以从那两道数学概率错题开始商量。`
     : `第 ${week} 周可以先留着。我们再说好复习什么、下次带什么吧。`
   if (card === 'space') return !actionConcern(run,card)
-    ? '模拟考后我有空画，先画两种摆法吧。'
-    : '这个时间我有空。我想先聊聊要画什么，再决定做不做。'
+    ? '模拟考后我有时间比较两种数路线的方法。'
+    : '这个时间我有空。我想先聊聊要解哪道题，再决定做不做。'
   return !actionConcern(run,card)
-    ? `第 ${week} 周可以先留着。我想算算阅读角两种改法各要花多少钱。`
+    ? `第 ${week} 周可以先留着。我想抛两组硬币，看看结果相差多少。`
     : '这个时间可以先留着。我想先弄清楚这项比较要怎么做。'
 }
 
@@ -50,18 +50,18 @@ export function outcomeFeedback(run: Run) {
   const strengths: string[] = []
   const improvements: {problem:string; next:string}[] = []
 
-  if (trial) strengths.push(`给林露安排了${space && economics ? '建筑与经济两个方向的专业探索' : space ? '建筑方向的专业探索' : '经济方向的专业探索'}，下一次谈话可以围绕她亲自做过的事情展开。`)
+  if (trial) strengths.push(`给林露安排了${space && economics ? '数学推理与统计应用两个方向的专业探索' : space ? '数学推理方向的专业探索' : '统计应用方向的专业探索'}，下一次谈话可以围绕她亲自做过的事情展开。`)
   if (arrangement(run,'study') || run.buffers.length) strengths.push('给复习或备考留了位置，探索有了可见的时间边界。')
   if (check && match && run.verified.includes(run.route)) strengths.push(`${routes[run.route].label}方向的试做与核验任务相对应，课程笔记保留了来源和适用年份。`)
   if (review && trial && check && reviewAfterWork(run,review)) strengths.push(`家庭复盘排在第 ${slotWeeks[review.start]} 周，双方能带着试做和核验结果再谈。`)
   if (run.repaired) strengths.push('你回拨更正了先前的定向承诺，让家长知道专业仍在探索。')
 
-  if (!trial) improvements.push({problem:'林露没有一项可以亲自完成的试做。',next:'下次先问她愿意试什么，再安排一项建筑或经济方向的专业探索。'})
+  if (!trial) improvements.push({problem:'林露没有一项可以亲自完成的试做。',next:'下次先问她愿意试什么，再安排一项数学推理或统计应用方向的专业探索。'})
   if (!check) improvements.push({problem:'课程条件和 UCAS 节点还没有具体的核对安排。',next:'给规划师留一个核对时段，并写清对应的方向。'})
   else {
     if (!match) improvements.push({
       problem:`规划师安排核对${routes[run.route].label}，林露却没有安排这个方向的试做。`,
-      next:space ? '可以把课程核对改为建筑方向，或在林露愿意的前提下加入经济试做，再与家庭一起确认。' : economics ? '可以把课程核对改为经济方向，或先和林露确认是否愿意加入空间试做。' : '先确定一个愿意尝试的方向，让试做与核对相互对应。'
+      next:space ? '可以把课程核对改为数学推理方向，或在林露愿意的前提下加入硬币概率实验，再与家庭一起确认。' : economics ? '可以把课程核对改为统计应用方向，或先和林露确认是否愿意加入方格题练习。' : '先确定一个愿意尝试的方向，让试做与核对相互对应。'
     })
     if (!run.verified.includes(run.route)) improvements.push({problem:`${routes[run.route].label}方向尚无已核验的课程样例。`,next:'核对官方课程资料，记录适用年份，并继续确认林露目标入学年份的要求。'})
   }

@@ -1,7 +1,7 @@
 export const modules = {
   reception:{title:'接待角',group:'会谈沟通',purpose:'接待学生、进行月度沟通，有需要时与家长确认。'},
   desk:{title:'规划信息表',group:'会谈准备',purpose:'查看学生提交的基本信息和资料，摘录关键信息，准备会谈问题。'},
-  handbook:{title:'申请资料库',group:'专业研究',purpose:'核验课程样例、记录待查条件，查阅英国本科申请手册。'},
+  handbook:{title:'规划红宝书',group:'专业研究',purpose:'查阅英国本科申请手册、课程样例和官方来源。'},
   plan:{title:'月度计划',group:'方案设计',purpose:'分别安排学生与规划师的任务，共同会谈同步占用双方日历。'},
   delivery:{title:'交付月度记录',group:'方案交付',purpose:'核对月度行动、执行时间和下次回看的成果。'},
   mail:{title:'树屋信箱',group:'来往信件',purpose:'查看学校说明、考试通知与学生留信。'},

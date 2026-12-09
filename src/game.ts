@@ -1,6 +1,6 @@
 import { availableProposals, interpretationReply, interpretations, openings, proposalReply, proposals } from './interview.ts'
 import type { Interpretation, Interview, Opening, Proposal } from './interview.ts'
-import { cards, dialogue, endings, files, furniture, planLaneLabels, readCluePair, teacherClue, teacherNote } from './content.ts'
+import { cards, dialogue, endings, files, furniture, planLaneLabels, readCluePair, routes as courseRoutes, teacherClue, teacherNote } from './content.ts'
 import type { CardId, Clue, ClueLink, Ending, FileId, Furniture, PlanLane, Route } from './content.ts'
 
 type StudentChoice = keyof typeof dialogue.studentReplies
@@ -121,16 +121,16 @@ export function sketchCounteroffer(run: Run) {
 export function actionOutput(run: Run, card: StudentAction) {
   const proposal = scopedProposal(run,card)
   if (proposal) return proposal.output
-  if (card === 'study') return run.student === 'grades' ? '两道物理错题的订正记录和卡住的步骤' : '一份复习记录，写下一处错题或一项有效方法'
-  if (card === 'space') return '窗边座位两种摆法的简图'
-  return '阅读角两种改法的成本比较和一个想追问的问题'
+  if (card === 'study') return run.student === 'grades' ? '两道数学概率错题的订正记录和卡住的步骤' : '一份复习记录，写下一处错题或一项有效方法'
+  if (card === 'space') return '一页方格路线解题笔记和两种方法的比较'
+  return '两组抛掷记录和一条关于随机波动的发现'
 }
 
 export function actionSteps(run: Run, card: CardId) {
   const proposal = scopedProposal(run,card)
   if (proposal) return `${proposal.label}。回看成果：${proposal.output}。`
   return card === 'study' && run.student === 'grades'
-    ? '重做两道物理错题，并记下卡住的步骤。'
+    ? '重做两道数学概率错题，并记下卡住的步骤。'
     : cards[card].steps
 }
 
@@ -143,8 +143,8 @@ export function studentConfirmation(run: Run) {
 
 export function actionConcern(run: Run, card: CardId) {
   if (run.interview && isStudentAction(card)) return scopedProposal(run,card) ? '' : '先在私谈中与林露谈清这项任务。'
-  if (card === 'space' && run.expression < 2) return '建筑探索的意愿还没有谈清。可以和林露补谈，或调整行动。'
-  if (card === 'economics' && run.expression < 2 && run.student !== 'engaged') return '林露尚未确认愿意尝试经济探索。可以和她补谈，或调整行动。'
+  if (card === 'space' && run.expression < 2) return '数学推理探索的意愿还没有谈清。可以和林露补谈，或调整行动。'
+  if (card === 'economics' && run.expression < 2 && run.student !== 'engaged') return '林露尚未确认愿意尝试统计探索。可以和她补谈，或调整行动。'
   return ''
 }
 
@@ -178,11 +178,22 @@ export function reviewAfterWork(run: Run, review: Placement) {
   })
 }
 
+function explorationRoutes(run: Run): Route[] {
+  const routes: Route[] = []
+  if (arrangement(run,'space') && run.interview?.scope !== 'observe') routes.push('architecture')
+  if (arrangement(run,'economics')) routes.push('economics')
+  return routes
+}
+
+export function suggestedRouteCorrection(run: Run) {
+  if (!arrangement(run,'check')) return undefined
+  const routes = explorationRoutes(run)
+  return routes.includes(run.route) ? undefined : routes[0]
+}
+
 export function planGaps(run: Run) {
   const review = arrangement(run, 'review')
   const check = arrangement(run, 'check')
-  const tasks = run.placement.filter(item => (item.card === 'space' && run.interview?.scope !== 'observe') || item.card === 'economics')
-  const matching = tasks.some(item => item.card === (run.route === 'architecture' ? 'space' : 'economics'))
   const gaps: string[] = []
   if (run.monthly) {
     const concern = learnerConcern(run)
@@ -190,14 +201,16 @@ export function planGaps(run: Run) {
     else if (concern) gaps.push(concern)
     else if (!(run.ending && run.confirmedAction === undefined) && !studentConfirmation(run)) gaps.push('请让林露确认这项行动、执行周次和要带来的成果。')
     if (!protectsMock(run)) gaps.push('把专业探索移到模拟考之后，先给备考留出时间。')
-    if (check && tasks.length && !matching) gaps.push('申请核验和专业探索方向没有对上，请调整核验方向。')
+    const correction = suggestedRouteCorrection(run)
+    if (correction) gaps.push(`申请核验目前选了「${courseRoutes[run.route].label}」，请改为与专业探索对应的「${courseRoutes[correction].label}」。`)
     if (review && !run.bookedFamily) gaps.push('共同复盘还需要和林妈妈确认时间。也可以改为下次月度沟通时回看。')
     if (review && !reviewAfterWork(run,review)) gaps.push('把共同复盘排在约定行动完成之后。')
     return gaps
   }
-  if (!tasks.length) gaps.push('先安排一项林露可以亲自做的试做。')
+  const routes = explorationRoutes(run)
+  if (!routes.length) gaps.push('先安排一项林露可以亲自做的试做。')
   if (!check) gaps.push('给课程和 UCAS 节点留一个核对时段。')
-  else if (!matching) gaps.push('核对路线和规划里的试做还没有对上。')
+  else if (!routes.includes(run.route)) gaps.push('核对路线和规划里的试做还没有对上。')
   else if (!run.verified.includes(run.route)) gaps.push('这个方向目前缺少一份已核验的课程样例，可在草稿里注明待查。')
   if (!review) gaps.push('留一个见面时段，让家人一起回看结果。')
   else if (!reviewAfterWork(run, review)) {
@@ -215,9 +228,9 @@ export function placementError(run: Run, card: CardId, start: number, lane: Plan
   if (!week) return '这里没有可以安排的时段。'
   if (assignedLane !== 'both' && assignedLane !== lane) return `这张卡由${planLaneLabels[assignedLane]}独立完成，请放到对应的时间线。`
   if (week === 2 && usesLane(card,'student')) return '林露第 2 周要参加校内模拟考，这项任务需要改到其他周。'
-  if (card === 'space' && !openSpace(run)) return '先摘录阅读角的线索，或和林露深入聊聊。'
+  if (card === 'space' && !openSpace(run)) return '先摘录数学夏令营的线索，或和林露深入聊聊。'
   if (run.monthly && (card === 'space' || card === 'economics') && week<3) return '请把专业探索排在模拟考之后。'
-  if (size === 2 && slotWeeks[start + 1] !== week) return '建筑方向的专业探索需要同一周的连续两格。'
+  if (size === 2 && slotWeeks[start + 1] !== week) return '比较两种数学解法需要同一周的连续两格。'
   if (card === 'school' && week === 1 && !run.readTeacher) return '请先阅读陈老师的备考说明，确认第一周的学校窗口。'
   if (card === 'review' && week !== 4 && !(week === 3 && run.bookedFamily)) return '默认在第四周复盘。约过家庭窗口后可提前到第三周。'
   for (const participant of planLanes) {
@@ -242,10 +255,10 @@ export function writeLetter(run: Run) {
       if (!studentConfirmation(run)) return `我把「${cards[task.card].title}」圈在草稿上了。下次先一起看看第 ${slotWeeks[task.start]} 周来不来得及，再说好要带什么。`
       return '我们说好的行动我记下来了。下次能先看看草稿里还没确认的安排，再把回看的时间定下来吗？'
     }
-    if (run.interview?.scope === 'observe') return '我带回了动线便签。我标出了等座的人站在哪里，还有书车转弯时最容易堵的地方。下次我们可以先看看，要不要把等座的位置挪开。'
-    if (task?.card === 'space') return '附上我画的两张草图。第一张把两张桌子并排靠窗，中间留一条直走道。第二张把桌子转向书架，把窗边留给等座的人。我用蓝线标了雨天从门口走到窗边的路线。下次想和你一起看看，哪一种走起来更顺。'
-    if (task?.card === 'economics') return '我带回了两种摆法的成本比较。第一种只挪现有桌椅，第二种还要添一张长凳。我把需要再问价格的地方圈了出来。下次想一起看看，多出来的座位值不值得这笔钱。'
-    if (run.student === 'grades' || run.interview?.scope === 'study') return '我带回了两道物理错题的订正记录。第一道卡在画受力图，第二道卡在选方向。我把卡住的那一步都圈起来了，下次可以摊开一起看。'
+    if (run.interview?.scope === 'observe') return '我带回了一张方格便签。只向右或向下走，横竖各走两步时，我数出六条最短路线。要是中间不让走，还剩几条？下次我想从这里接着试。'
+    if (task?.card === 'space') return '我把两种解法都写在附件里了。逐条列举和逐格累加都数出六条最短路线。我想，逐格累加是不是也能写成一个小程序？下次我想先讲清楚，为什么左边和上边的路线数可以直接相加。'
+    if (task?.card === 'economics') return '我带回了两组抛硬币的记录。第一组十次有七次正面，第二组只有四次。这点数据还不能判断硬币有没有偏。我现在有点明白，做抽样检查时为什么要考虑样本大小。下次我想多做几组，看比例怎么变。'
+    if (run.student === 'grades' || run.interview?.scope === 'study') return '我带回了两道数学概率错题的订正记录。第一道卡在列出所有结果，第二道忘了两次抽取之间没有放回。我把卡住的那一步都圈起来了，下次可以摊开一起看。'
     return '我把复习记录夹在信里了。我先不看解析重做了一题，再对着答案标出卡住的步骤。下次想和你一起看看，怎么早点发现自己漏了条件。'
   }
   const base = endings[run.ending].text
@@ -253,7 +266,7 @@ export function writeLetter(run: Run) {
   const space = !!arrangement(run, 'space')
   const economy = !!arrangement(run, 'economics')
   const priority = primaryAction(run)?.card
-  const choice = run.monthly && priority==='study' ? '我先按商定的范围复习，下次带着复习记录和一个想继续了解的问题来。' : !run.monthly && space && economy ? '我打算把窗边的草图和改造预算放在一起看。' : (run.monthly ? priority === 'space' : space) ? '我想先画下窗边座位的两种摆法。' : run.monthly ? '我准备先把两种改法的成本列在一起，看看有什么取舍。' : '我准备先记一周的价格，再试试做一张小表。'
+  const choice = run.monthly && priority==='study' ? '我先按商定的范围复习，下次带着复习记录和一个想继续了解的问题来。' : !run.monthly && space && economy ? '我想把方格题的两种解法和硬币实验放在一起比较。' : (run.monthly ? priority === 'space' : space) ? '我想先比较两种数最短路线的方法。' : run.monthly ? '我准备先整理两组硬币实验的结果。' : '我准备先记录两组硬币实验，再做一张小表。'
   const review = arrangement(run, 'review')
   return `${base}\n${choice}${review && slotWeeks[review.start] === 3 ? ' 我们第三周见。' : ''}`
 }
@@ -262,10 +275,10 @@ export function endingLine(run: Run) {
   if (run.monthly && run.ending==='A') {
     const task = primaryAction(run)
     const card = task?.card
-    const text = run.interview?.scope === 'observe' ? '我会先记谁在哪儿停下来等座，还有哪儿会堵。十分钟够我记一张便签。'
-      : card === 'space' ? '我刚在笔记本上圈出了窗边那块。画完以后，我还想标出下雨时大家从哪儿走。'
-      : card === 'economics' ? '我想到了，除了比价格，还可以数数两种摆法各能坐几个人。我先把这个问题记下来。'
-      : (run.student === 'grades' || run.interview?.scope === 'study') ? '我把那两道物理错题夹好了。重做时我会把卡住的步骤圈出来，下次带给你看。'
+    const text = run.interview?.scope === 'observe' ? '十分钟够我数一个小方格里的路线。我还想写下一个下次能接着问的问题。'
+      : card === 'space' ? '我刚在笔记本上画好了方格。下次我想试着用自己的话，解释两种解法为什么算得一样。'
+      : card === 'economics' ? '我先把每组的次数写在记录表上。这样看到两组结果不同时，就知道该从哪里比较。'
+      : (run.student === 'grades' || run.interview?.scope === 'study') ? '我把那两道数学概率错题夹好了。重做时我会把卡住的步骤圈出来，下次带给你看。'
       : '我刚在复习本上留了一栏，准备把反复做错的题记下来。下次可以一起看看我哪里卡住了。'
     return {speaker:'林露',text}
   }
@@ -389,14 +402,14 @@ export function apply(game: Game, action: Action): Game {
       r.readMock = true
       break
     case 'interviewOpen':
-      expect(r.monthly && r.intro && !r.student, '先接待林露，再开始阅读角私谈。')
+      expect(r.monthly && r.intro && !r.student, '先接待林露，再开始夏令营私谈。')
       r.student = 'open'
       r.interview = {opening:action.choice}
       record(openings[action.choice].question,openings[action.choice].reply,true)
       break
     case 'interviewInterpret': {
       const interview = r.interview
-      if (!interview || interview.interpretation) throw new Error('先听林露讲阅读角的经历。')
+      if (!interview || interview.interpretation) throw new Error('先听林露讲数学夏令营的经历。')
       interview.interpretation = action.choice
       record(interpretations[action.choice],interpretationReply(interview.opening,action.choice),true)
       break
@@ -412,7 +425,7 @@ export function apply(game: Game, action: Action): Game {
     }
     case 'student':
       expect(r.intro && !r.student, '请先接待林露。本次私谈只能确认一次开场话题。')
-      expect(action.choice !== 'linked' || r.links.includes('interests') || r.pinned.includes('project') || r.opened.includes('project'), '先研读阅读角活动记录。')
+      expect(action.choice !== 'linked' || r.links.includes('interests') || r.pinned.includes('project') || r.opened.includes('project'), '先研读数学夏令营记录。')
       expect(action.choice !== 'grades' || r.opened.includes('grades'), '先研读阶段成绩单。')
       r.student = action.choice
       r.expression = action.choice === 'linked' ? 2 : action.choice === 'default' ? 0 : 1
@@ -464,25 +477,25 @@ export function apply(game: Game, action: Action): Game {
       if (!r.verified.includes(action.id)) {
         pay()
         r.verified.push(action.id)
-        record('摘录官方课程样例', action.id === 'architecture' ? 'UCL 建筑样例 · 2027 入学' : 'LSE 经济样例 · 2027 入学')
+        record('摘录官方课程样例', action.id === 'architecture' ? 'UCL 数学样例 · 2027 入学' : 'LSE 统计应用样例 · 2027 入学')
       }
       break
     case 'negotiateSketch': {
       const task = sketchCounteroffer(r)
-      if (!task || !r.interview || !r.planOpened || r.log.at(-1)?.label !== '询问行动约定') throw new Error('本次安排没有待协商的草图任务。')
+      if (!task || !r.interview || !r.planOpened || r.log.at(-1)?.label !== '询问行动约定') throw new Error('本次安排没有待协商的方格题任务。')
       if (action.choice === 'observe') {
         r.interview.scope = 'observe'
-        r.interview.revision = '第 3 周保留十分钟，改为观察一次动线。'
+        r.interview.revision = '第 3 周保留十分钟，先用小方格找路线规律。'
       } else {
         const start = 3
         const reason = placementError(r,'space',start,'student')
         expect(!reason,reason)
         expect(!r.buffers.some(slot=>slotWeeks[slot] === 4), '第 4 周已有备考缓冲，请先调整日历。')
         r.placement = r.placement.map(item=>item.card === 'space' ? {...item,start} : item)
-        r.interview.revision = '两张草图移到第 4 周，留出连续两格。'
+        r.interview.revision = '两种解法的比较移到第 4 周，留出连续两格。'
       }
       r.confirmedAction = null
-      record('调整阅读角任务',r.interview.revision,true)
+      record('调整数学探索任务',r.interview.revision,true)
       return apply(next,{type:'confirmAction'})
     }
     case 'confirmAction': {
@@ -491,7 +504,7 @@ export function apply(game: Game, action: Action): Game {
       const output = actionOutput(r,task.card)
       if (studentConfirmation(r)) break
       if (sketchCounteroffer(r)) {
-        record('询问行动约定','第 3 周我只能观察十分钟。保留两张图的话，能移到第 4 周吗？',true)
+        record('询问行动约定','第 3 周我只有十分钟，能先数一个小方格里的路线吗？如果要比较两种解法，可以移到第 4 周。',true)
         break
       }
       const concern = actionConcern(r,task.card)

@@ -5,7 +5,7 @@ import type { Position } from './office-models'
 import type { Furniture } from './content'
 import { dayPeriods } from './daylight'
 
-export type SceneTarget = 'reception' | 'desk' | 'mail' | 'collection' | 'handbook'
+export type SceneTarget = 'reception' | 'desk' | 'mail' | 'collection' | 'handbook' | 'plan'
 
 export function createOfficeWorld() {
   const scene = new THREE.Scene()
@@ -335,18 +335,79 @@ export function createOfficeWorld() {
 
   const shelf=new THREE.Group()
   shelf.position.set(-4.83,0.24,-3.35)
+  shelf.userData.target='handbook'
   room.add(shelf)
   box(shelf,palette.wood,[0,1.42,-0.1],[1.6,2.85,0.38])
   for(const y of [0.1,1.04,1.96,2.9]) box(shelf,palette.lightWood,[0,y,0.15],[1.88,0.16,0.86])
   for(const x of [-0.84,0.84]) box(shelf,palette.wood,[x,1.5,0.15],[0.16,3.03,0.8])
   sphere(shelf,palette.lightWood,[0,2.95,0.04],[0.87,0.26,0.34])
   for(let row=0;row<3;row++) for(let i=0;i<6;i++){
-    const book=box(shelf,[palette.sage,palette.rust,palette.blue,palette.cream][(i+row)%4],[-0.61+i*0.23,0.46+row*0.94,0.15],[0.16,0.63+(i%2)*0.1,0.49],0.015)
+    const redBook=row===1 && i===3
+    const color=redBook?'#a34943':[palette.sage,palette.rust,palette.blue,palette.cream][(i+row)%4]
+    const book=box(shelf,color,[-0.61+i*0.23,0.46+row*0.94,redBook?0.26:0.15],[redBook?0.23:0.16,0.63+(i%2)*0.1,0.49],0.015)
+    if(redBook) for(const y of [-0.22,0.22]) box(book,'#edd196',[0,y,0.25],[0.15,0.035,0.01],0.004)
     if(i===5) book.rotation.z=-0.16
   }
 
+  const offerWall = new THREE.Group()
+  offerWall.position.set(-5.97,2.87,-0.16)
+  offerWall.rotation.y=Math.PI/2
+  room.add(offerWall)
+  box(offerWall,'#c6926e',[0,0,0],[6.05,2.66,0.13],0.1)
+  const offerArt=paintTexture(960,420,context=>{
+    const colors=['#d4937c','#8ea687','#e0b96f','#8ca8b5']
+    const oval=(x:number,y:number,rx:number,ry:number,color:string,angle=0)=>{
+      context.beginPath()
+      context.ellipse(x,y,rx,ry,angle,0,Math.PI*2)
+      context.fillStyle=color
+      context.fill()
+    }
+    context.fillStyle='#f1d8b5'
+    context.fillRect(0,0,960,420)
+    context.textAlign='center'
+    context.font='bold 37px "PingFang SC",sans-serif'
+    context.fillStyle='#715141'
+    context.fillText('录取纪念墙',480,54)
+    for(let i=0;i<12;i++){
+      const color=colors[i%colors.length]
+      context.save()
+      context.translate(112+i%6*147,145+Math.floor(i/6)*151+(i%3-1)*9)
+      context.rotate((i%3-1)*0.085)
+      context.fillStyle='#a36b4d44'
+      context.beginPath()
+      context.roundRect(-55,-60,122,135,12)
+      context.fill()
+      context.fillStyle=color
+      context.beginPath()
+      context.roundRect(-61,-66,122,135,12)
+      context.fill()
+      context.fillStyle='#fff3d9'
+      context.beginPath()
+      context.roundRect(-55,-60,110,123,8)
+      context.fill()
+      oval(0,-24,31,30,'#eedbbf')
+      for(const side of [-1,1]) oval(side*13,-39,8,i%3===0?17:9,color,side*0.36)
+      oval(0,-20,20,16,color)
+      for(const side of [-1,1]) oval(side*7,-21,2,2.5,'#514039')
+      oval(0,-15,3,2,'#514039')
+      context.font='bold 17px "PingFang SC",sans-serif'
+      context.fillStyle='#705540'
+      context.fillText(['录取喜报','新校来信','心仪录取'][i%3],0,20)
+      context.fillRect(-26,32,48,3)
+      oval(32,40,13,13,color)
+      context.font='16px sans-serif'
+      context.fillStyle='#fff3d9'
+      context.fillText('★',32,46)
+      context.restore()
+    }
+  })
+  const offers=new THREE.Mesh(new THREE.PlaneGeometry(5.89,2.51),new THREE.MeshStandardMaterial({map:offerArt,roughness:0.92}))
+  offers.position.z=0.069
+  offerWall.add(offers)
+
   const board=new THREE.Group()
   board.position.set(4.1,3.15,-4.22)
+  board.userData.target='plan'
   room.add(board)
   box(board,palette.lightWood,[0,0,0],[1.9,1.35,0.11],0.07)
   box(board,'#d8bca0',[0,0,0.065],[1.7,1.15,0.025],0.01)
@@ -408,7 +469,6 @@ export function createOfficeWorld() {
 
   const extraShelf=new THREE.Group()
   extraShelf.position.set(2.5,0.25,-3.6)
-  extraShelf.userData.target='handbook'
   room.add(extraShelf)
   for(const y of [0.1,0.8,1.5]) box(extraShelf,palette.lightWood,[0,y,0],[1.25,0.08,0.65])
   for(const x of [-0.6,0.6]) box(extraShelf,palette.wood,[x,0.8,0],[0.09,1.6,0.65])
@@ -421,12 +481,13 @@ export function createOfficeWorld() {
   box(keepsake,palette.lightWood,[0,0,0],[1.05,0.82,0.1])
   printCard(models,keepsake,[0,0,0.07],0.87,0.65,'林露来信')
 
-  const clickable=[reception,deer.root,laptop,mailbox,extraShelf,keepsake]
+  const clickable=[reception,deer.root,laptop,mailbox,shelf,keepsake,board]
   const anchors:Record<SceneTarget,THREE.Vector3>={
     reception:new THREE.Vector3(-3.1,0.65,1.9),
     desk:new THREE.Vector3(0.27,1.62,1.15),
     mail:new THREE.Vector3(4.2,1.28,1.45),
-    handbook:new THREE.Vector3(2.5,1.2,-3.2),
+    handbook:new THREE.Vector3(-4.62,2.02,-2.72),
+    plan:new THREE.Vector3(4.1,4.16,-4.04),
     collection:new THREE.Vector3(2.5,3.15,-4.05)
   }
   const focuses:Record<SceneTarget,THREE.Vector3>={
@@ -434,6 +495,7 @@ export function createOfficeWorld() {
     desk:new THREE.Vector3(0.27,2.16,0.51),
     mail:new THREE.Vector3(4.0,1.3,0.8),
     handbook:anchors.handbook.clone(),
+    plan:new THREE.Vector3(4.1,3.32,-4.04),
     collection:anchors.collection.clone()
   }
 

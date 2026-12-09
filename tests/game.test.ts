@@ -74,7 +74,7 @@ test('a link requires pinned evidence, and an unlinked pair still has a contextu
   assert.throws(() => apply(dayOne,{type:'link',a:'grades',b:'project'}), /已经摘录/)
   const compared = play([{type:'pin',id:'project'},{type:'link',a:'grades',b:'project'}], dayOne)
   assert.deepEqual(compared.run.links,[])
-  assert.match(readCluePair('project','grades')?.note ?? '', /为什么调整座位/)
+  assert.match(readCluePair('project','grades')?.note ?? '', /哪道题最想继续弄明白/)
 })
 
 test('lesson columns reject collisions, closed windows and spanning two weeks', () => {
@@ -134,7 +134,7 @@ test('a corrected promise permits family agreement and still appears in the work
   assert.equal(result.run.ending,'A')
   assert.equal(result.run.ap,1)
   assert.ok(result.run.repaired)
-  assert.ok(result.run.log.some(event => event.response?.includes('经济方向已经定了')))
+  assert.ok(result.run.log.some(event => event.response?.includes('数学专业已经定了')))
   assert.deepEqual(planGaps(result.run),[])
 })
 
@@ -183,7 +183,8 @@ test('unfinished saves retain prior evidence and budgets; completed records keep
 test('onboarding opens the next tool after its event and retains office rewards on replay', () => {
   const entrance = newGame()
   assert.equal(nextStep(entrance.run).panel,'reception')
-  for (const panel of ['desk','agenda','plan','mail','handbook','ledger','closet','collection'] as const) assert.equal(canOpenPanel(entrance,panel),false,panel)
+  for (const panel of ['desk','agenda','plan','mail','ledger','closet','collection'] as const) assert.equal(canOpenPanel(entrance,panel),false,panel)
+  assert.equal(canOpenPanel(entrance,'handbook'),true)
 
   const arrived = play([{type:'intro'},{type:'file',id:'project'}],entrance)
   assert.equal(nextStep(arrived.run).panel,'desk')
@@ -193,7 +194,6 @@ test('onboarding opens the next tool after its event and retains office rewards 
   assert.equal(canOpenPanel(talking,'plan'),false)
   const planning = play([{type:'tutorial',step:'studentHeard'},{type:'openPlan'}],talking)
   assert.equal(canTalkToFamily(planning.run),false)
-  assert.equal(canOpenPanel(planning,'handbook'),false)
   assert.equal(canOpenPanel(planning,'delivery'),false)
   const pending = apply(planning,{type:'tutorial',step:'preview'})
   assert.equal(nextStep(pending.run).panel,'delivery')
