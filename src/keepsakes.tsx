@@ -143,7 +143,7 @@ function HandBook() {
     </div>
     <div className="paper">
       <h3>课程样例如何使用</h3>
-      <p>先确认具体院校、课程和入学年份，再核对科目、额外材料或考试，以及学校内部与 UCAS 的申请节点。下面是 2027 入学样例。林露的实际入学年份与申请资格仍待核实。</p>
+      <p>林露计划 2027 年入学。可以从下列课程样例入手，查清高数要求、额外考试和申请节点，再向她的学校确认供课、预估成绩和校内截止时间。</p>
       <ul>{(Object.keys(routes) as Route[]).map(id => <li key={id}><a href={routes[id].source} target="_blank" rel="noreferrer">{routes[id].title} <ExternalLink size={14}/></a></li>)}</ul>
       <a href={ucas.dates} target="_blank" rel="noreferrer">UCAS · 申请日期 <ExternalLink size={14}/></a>
     </div>

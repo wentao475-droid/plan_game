@@ -207,7 +207,7 @@ export function Plan({game, act, go, openDetail, focus}: Screen) {
         title:'课程查阅指引',
         body:<>
           <p>想了解「{routes[r.route].label}」方向的申请要求，可以回到事务所，打开左侧书架上的「规划红宝书」，选择「课程样例」。</p>
-          <p>先看课程对应的入学年份，再到院校官网查科目和成绩要求。浏览免费，核验一个新样例会用掉 1 个准备时段。</p>
+          <p>林露计划 2027 年入学。先到院校官网查该年的科目和成绩要求，记下高数和额外考试有哪些问题要进一步确认。浏览免费，核验一个新样例会用掉 1 个准备时段。</p>
           <p>如果今天暂时不查，月度计划里可以保留「申请要求核验」作为规划师待办。</p>
         </>
       },event.currentTarget)}><BookOpen size={17}/> 课程查阅指引</button>
@@ -240,12 +240,12 @@ export function Summary({game, internal}: Pick<Screen,'game'> & {internal:boolea
       if (!entries.length) return null
       return <section className="summary-lane" key={lane}><h3>{laneLabel(lane)}</h3><ol>{entries.map(({card,start}) => <li key={card}>
         <span>第 {slotWeeks[start]} 周</span>
-        <div><strong>{actionTitle(r,card)}</strong><small>{topicLabel(cards[card].planningTopic)}</small><small>{cards[card].owner}{card === 'check' && ` · ${routes[r.route].label} · ${r.verified.includes(r.route) ? '已核验 2027 样例' : '待核实'}，目标入学年份仍待确认`}</small>{r.monthly && <p>{actionSteps(r,card)}</p>}</div>
+        <div><strong>{actionTitle(r,card)}</strong><small>{topicLabel(cards[card].planningTopic)}</small><small>{cards[card].owner}{card === 'check' && ` · ${routes[r.route].label} · ${r.verified.includes(r.route) ? '已核验 2027 样例，林露的选课待核对' : '2027 入学要求待核实'}`}</small>{r.monthly && <p>{actionSteps(r,card)}</p>}</div>
       </li>)}</ol></section>
     }) : <p className="muted">学生与规划师的具体行动待确认。</p>}
     {r.monthly && !placed.some(({card})=>cards[card].lane!=='student') && <p className="muted">规划师下次与林露核对约定的行动与产出。</p>}
     {r.monthly ? courseRecords(r).filter(({scheduled})=>!scheduled).map(({id,verified}) =>
-      <p className="muted compact" key={id}>{routes[id].label}方向{verified ? '已有 2027 入学样例，目标入学年份的课程条件待核实。' : '的课程条件待核实。'}</p>
+      <p className="muted compact" key={id}>{routes[id].label}方向{verified ? '已有 2027 入学样例，林露的选课与申请条件还需逐项核对。' : '的 2027 入学要求待核实。'}</p>
     ) : placed.filter(({card}) => card === 'space' || card === 'economics').map(({card}) => {
       const id = card === 'space' ? 'architecture' : 'economics'
       if (id === r.route && arrangement(r,'check')) return null

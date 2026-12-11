@@ -228,7 +228,7 @@ export function placementError(run: Run, card: CardId, start: number, lane: Plan
   if (!week) return '这里没有可以安排的时段。'
   if (assignedLane !== 'both' && assignedLane !== lane) return `这张卡由${planLaneLabels[assignedLane]}独立完成，请放到对应的时间线。`
   if (week === 2 && usesLane(card,'student')) return '林露第 2 周要参加校内模拟考，这项任务需要改到其他周。'
-  if (card === 'space' && !openSpace(run)) return '先摘录数学夏令营的线索，或和林露深入聊聊。'
+  if (card === 'space' && !openSpace(run)) return '先摘录数学活动笔记里的线索，或和林露深入聊聊。'
   if (run.monthly && (card === 'space' || card === 'economics') && week<3) return '请把专业探索排在模拟考之后。'
   if (size === 2 && slotWeeks[start + 1] !== week) return '比较两种数学解法需要同一周的连续两格。'
   if (card === 'school' && week === 1 && !run.readTeacher) return '请先阅读陈老师的备考说明，确认第一周的学校窗口。'
@@ -402,14 +402,14 @@ export function apply(game: Game, action: Action): Game {
       r.readMock = true
       break
     case 'interviewOpen':
-      expect(r.monthly && r.intro && !r.student, '先接待林露，再开始夏令营私谈。')
+      expect(r.monthly && r.intro && !r.student, '先接待林露，再开始单独会谈。')
       r.student = 'open'
       r.interview = {opening:action.choice}
       record(openings[action.choice].question,openings[action.choice].reply,true)
       break
     case 'interviewInterpret': {
       const interview = r.interview
-      if (!interview || interview.interpretation) throw new Error('先听林露讲数学夏令营的经历。')
+      if (!interview || interview.interpretation) throw new Error('先听林露讲她在数学社做题的经历。')
       interview.interpretation = action.choice
       record(interpretations[action.choice],interpretationReply(interview.opening,action.choice),true)
       break
@@ -425,7 +425,7 @@ export function apply(game: Game, action: Action): Game {
     }
     case 'student':
       expect(r.intro && !r.student, '请先接待林露。本次私谈只能确认一次开场话题。')
-      expect(action.choice !== 'linked' || r.links.includes('interests') || r.pinned.includes('project') || r.opened.includes('project'), '先研读数学夏令营记录。')
+      expect(action.choice !== 'linked' || r.links.includes('interests') || r.pinned.includes('project') || r.opened.includes('project'), '先研读数学活动笔记。')
       expect(action.choice !== 'grades' || r.opened.includes('grades'), '先研读阶段成绩单。')
       r.student = action.choice
       r.expression = action.choice === 'linked' ? 2 : action.choice === 'default' ? 0 : 1

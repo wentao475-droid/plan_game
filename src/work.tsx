@@ -40,7 +40,7 @@ export function Reception({game, act, go, focus}: Screen) {
     }
     moreChoices.push(reply('最近做哪件事最投入？',{type:'student',choice:'open'},!hasProjectQuestion))
     if (r.opened.includes('grades')) moreChoices.push(reply('数学阶段测评后，模拟考前最想补哪一块？',{type:'student',choice:'grades'}))
-    moreChoices.push(reply('夏令营里的概率实验，你最想弄清什么？',{type:'student',choice:'engaged'}))
+    moreChoices.push(reply('数学社的硬币实验，你最想弄清什么？',{type:'student',choice:'engaged'}))
     moreChoices.push(reply('那我们就先按数学专业准备吧。',{type:'student',choice:'default'}))
   } else if (interview && !interview.interpretation) {
     for (const choice of Object.keys(interpretations) as (keyof typeof interpretations)[]) {
@@ -64,7 +64,7 @@ export function Reception({game, act, go, focus}: Screen) {
   if (!r.parent) {
     parentChoices.push(reply('您最担心什么会被耽误？',{type:'parent',choice:'concern'},true))
     if (r.opened.includes('family')) parentChoices.push(reply('问卷里提到怕影响备考，模拟考前有哪些安排要保留？',{type:'parent',choice:'questionnaire'}))
-    parentChoices.push(reply('现阶段，我们可以先留一份探索草案。',{type:'parent',choice:'explore'}))
+    parentChoices.push(reply('本科数学会练习把一个结论证明清楚，也有方向会用数据回答问题，比如抽查一批产品的合格情况。考完先请林露挑一道小题试试，好吗？',{type:'parent',choice:'explore'}))
     parentChoices.push(reply('那我们就替林露定下数学专业吧。',{type:'parent',choice:'lock'}))
   }
   if (r.parent && !r.bookedFamily && !r.promise) {
@@ -78,7 +78,7 @@ export function Reception({game, act, go, focus}: Screen) {
       <button className={selectingParent ? 'chosen' : ''} aria-pressed={selectingParent} disabled={!r.student} onClick={() => setGuest('parent')}>林妈妈 · 家庭确认</button>
     </nav>}
     <div hidden={selectingParent}><Conversation context="林露 · 单独会谈" lines={studentLines} choices={choices} moreChoices={moreChoices}>
-      {!r.student && <DecisionHint>{hasProjectQuestion ? '带着数学夏令营记录，从她记得的一道题问起。' : '林露提到参加过一次数学夏令营。你想从哪句话问起？'}</DecisionHint>}
+      {!r.student && <DecisionHint>{hasProjectQuestion ? '翻开数学活动笔记，从她记下的一道题问起。' : '林露带了数学社的笔记。可以请她挑一道印象最深的题讲讲。'}</DecisionHint>}
       {needsSharing && <DecisionHint>林露想暂时把笔记本留在这里。需要和妈妈同步时，只分享她同意转述的概要。</DecisionHint>}
       {r.share && <p className="soft-note"><LockKeyhole size={16}/> {r.share === 'summary' ? '只可转述「想先比较两个方向」。' : '已约定把私谈留在事务所。'}</p>}
       {r.student && (!interview || interview.scope) && <div className="button-row">
@@ -99,13 +99,13 @@ export function Reception({game, act, go, focus}: Screen) {
 }
 
 const fileQuestions: Record<FileId,string> = {
-  project:'和林露聊夏令营里最想再试的一件事',
+  project:'和林露聊数学社里最想继续做的一道题',
   grades:'问林露模拟考前最想补哪一块',
   family:'问林妈妈模拟考前有哪些安排要保留'
 }
 
 const noteUses: Record<FileId, string> = {
-  project:'现在可以问林露哪道夏令营的题回家后还在想。和家庭问卷对照，还能看出她和家人各自关心什么。',
+  project:'现在可以问林露，哪道数学社的题回家后还在想。',
   family:'家长的备考顾虑已记下。可以和林露的活动或阶段成绩放在一起对照。',
   grades:'阶段成绩已记下。可以和家庭问卷对照，也可以等老师回信后核对预估。'
 }
@@ -143,13 +143,13 @@ export function Desk({game, act, go, focus}: Screen) {
   return <>
     <div className="student-folder planning-record">
       <div className="portrait portrait-lin"/>
-      <div><strong>林露</strong><p>A-Level Year 12 · 英国本科</p><small>选课 · 数学、经济、物理<br/>意向 · 数学相关，具体方向待探索</small></div>
+      <div><strong>林露</strong><p>A-Level Year 12 · 计划 2027 年赴英读本科</p><small>选课 · 数学、物理、化学、经济<br/>意向 · 数学或数学相关专业<br/>雅思 · 2025 年 12 月总分 6.0，小分待补</small></div>
       <span className="paper-tag">已提交</span>
     </div>
     <h3 className="section-title"><Files size={18}/> 已提交资料</h3>
     {!r.ending && <p className="muted">本次还剩 {r.ap} 个准备时段。研读一份新资料用 1 个时段，预览、重读和摘录免费。</p>}
     {firstFile && <p className="soft-note">{tutorialGoal}</p>}
-    {!r.ending && r.ap > 0 && <DecisionHint>推荐从<strong>「数学夏令营记录」</strong>开始。想先了解学业可以看成绩单，想了解家庭顾虑可以看问卷。也可以先会谈，留一个时段核验课程。</DecisionHint>}
+    {!r.ending && r.ap > 0 && <DecisionHint>推荐从<strong>「数学活动笔记」</strong>开始。想先了解学业可以看成绩单，想了解妈妈为什么问高数可以看问卷。也可以先会谈，留一个时段核验课程。</DecisionHint>}
     {!r.ending && !active && recommendedFile && !readyToCompare && <p className="soft-note"><NotebookPen size={17}/> {r.opened.includes(recommendedFile) ? `打开${files[recommendedFile].title}，把已找到的信息摘录下来。` : `可以先看${files[recommendedFile].title}。看看这份资料能帮你问清什么。`}</p>}
     <div className="document-grid">
       {(Object.keys(files) as FileId[]).map(id => <button className={`document-tile ${active === id ? 'selected' : !active && recommendedFile === id && !readyToCompare && !r.ending ? 'guide-target' : ''}`} key={id} onClick={() => setActive(active === id ? null : id)} aria-expanded={active === id}>
@@ -170,7 +170,7 @@ export function Desk({game, act, go, focus}: Screen) {
     </section>}
     {!!r.pinned.length && <>
       <h3 className="section-title guide-anchor" ref={cluesSection} tabIndex={-1}><Link2 size={18}/> 线索板</h3>
-      {!r.ending && <p className="muted">{readyToCompare && !first && r.pinned.includes('project') && r.pinned.includes('family') && !r.links.includes('interests') ? '试着点选「数学夏令营记录」和「家庭问卷」摘出的两张便签，看看林露做的事和妈妈关心的事有什么差别。' : r.pinned.length < 2 ? '再摘录一张便签就能对照。' : first ? '选第二张便签，看看它们能帮你问清什么。' : '点两张便签，准备一个想问清的问题。对照免费，也可以稍后再做。'}</p>}
+      {!r.ending && <p className="muted">{readyToCompare && !first && r.pinned.includes('project') && r.pinned.includes('family') && !r.links.includes('interests') ? '对照「数学活动笔记」和「家庭问卷」，看看下一轮分别可以问林露和妈妈什么。' : r.pinned.length < 2 ? '再摘录一张便签就能对照。' : first ? '选第二张便签，看看它们能帮你问清什么。' : '点两张便签，准备一个想问清的问题。对照免费，也可以稍后再做。'}</p>}
       <div className="clues">{r.pinned.map(id => {
         const link = first ? readCluePair(first,id)?.link : undefined
         return <button key={id} className={first === id ? 'picked' : link && !r.links.includes(link) ? 'guide-target' : ''} aria-pressed={first === id} disabled={!!r.ending} onClick={() => connect(id)}><Pin size={15}/>{clueText(id)}</button>

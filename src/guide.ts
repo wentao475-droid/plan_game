@@ -28,7 +28,7 @@ export function monthlyTaskSuggestion(run: Run) {
   } as const
   if (run.expression === 2) return {
     card:'space',
-    reason:'林露愿意继续做夏令营的方格题，可以先比较两种数路线的方法。'
+    reason:'林露还在想从校门到图书馆的方格题，可以先比较两种数路线的方法。'
   } as const
   return {
     card:'study',
