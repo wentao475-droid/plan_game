@@ -39,6 +39,10 @@ export function monthlyTaskSuggestion(run: Run) {
 export function nextStep(run: Run): Step {
   if (run.ending) {
     if (feedbackSeen(run) && !run.readLetter) return {panel:'mail',title:'林露在信箱留了一封信',detail:'拆开后，第一封来信会收入学生纪念册。',button:'打开林露的留信'}
+    if (run.readLetter) return {panel:'followup',
+      title:run.followup?.plan ? '第二次月度沟通已记录' : '林露约了下次沟通',
+      detail:run.followup?.plan ? '回看林露确认的安排和下次要看的成果。' : '带着上次的来信，听听她想接着做什么。',
+      button:run.followup?.plan ? '回看第二章' : run.followup ? '继续第二章' : '开启第二章'}
     return {panel:'feedback',title:'本次预约已交付',detail:'回看林露对本月安排的回应。',button:'回看沟通回应'}
   }
   if (!run.student) {

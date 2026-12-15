@@ -5,7 +5,7 @@ import type { Position } from './office-models'
 import type { Furniture } from './content'
 import { dayPeriods } from './daylight'
 
-export type SceneTarget = 'reception' | 'desk' | 'mail' | 'collection' | 'handbook' | 'plan'
+export type SceneTarget = 'reception' | 'desk' | 'mail' | 'handbook' | 'plan' | 'cases'
 
 export function createOfficeWorld() {
   const scene = new THREE.Scene()
@@ -283,6 +283,9 @@ export function createOfficeWorld() {
   box(lid,palette.darkGreen,[0,0,0.45],[1.32,0.16,1.14],0.075)
   const letter=box(mailbox,palette.cream,[0.05,1.6,0.63],[0.6,0.24,0.035],0.01)
   letter.rotation.z=-0.08
+  const finalLetter=new THREE.Group()
+  mailbox.add(finalLetter)
+  printCard(models,finalLetter,[0.05,1.62,0.66],0.8,0.36,'林露来信')
   printCard(models,mailbox,[0,1.3,0.53],0.75,0.25,'来 信')
   const flag=new THREE.Group()
   flag.position.set(0.68,1.5,0.15)
@@ -352,6 +355,7 @@ export function createOfficeWorld() {
   const offerWall = new THREE.Group()
   offerWall.position.set(-5.97,2.87,-0.16)
   offerWall.rotation.y=Math.PI/2
+  offerWall.userData.target='cases'
   room.add(offerWall)
   box(offerWall,'#c6926e',[0,0,0],[6.05,2.66,0.13],0.1)
   const offerArt=paintTexture(960,420,context=>{
@@ -476,33 +480,34 @@ export function createOfficeWorld() {
   books(extraShelf,[0.14,0.94,0])
   const keepsake=new THREE.Group()
   keepsake.position.set(2.5,3.15,-4.17)
-  keepsake.userData.target='collection'
   room.add(keepsake)
   box(keepsake,palette.lightWood,[0,0,0],[1.05,0.82,0.1])
-  printCard(models,keepsake,[0,0,0.07],0.87,0.65,'林露来信')
+  const note=box(keepsake,palette.cream,[-0.14,0.04,0.07],[0.39,0.49,0.03],0.02)
+  note.rotation.z=-0.09
+  box(keepsake,'#e5c592',[0.2,-0.07,0.07],[0.29,0.36,0.03],0.02)
 
-  const clickable=[reception,deer.root,laptop,mailbox,shelf,keepsake,board]
+  const clickable=[reception,deer.root,laptop,mailbox,shelf,board,offerWall]
   const anchors:Record<SceneTarget,THREE.Vector3>={
     reception:new THREE.Vector3(-3.1,0.65,1.9),
     desk:new THREE.Vector3(0.27,1.62,1.15),
     mail:new THREE.Vector3(4.2,1.28,1.45),
     handbook:new THREE.Vector3(-4.62,2.02,-2.72),
-    plan:new THREE.Vector3(4.1,4.16,-4.04),
-    collection:new THREE.Vector3(2.5,3.15,-4.05)
+    cases:new THREE.Vector3(-5.85,2.55,0.85),
+    plan:new THREE.Vector3(4.1,4.16,-4.04)
   }
   const focuses:Record<SceneTarget,THREE.Vector3>={
     reception:new THREE.Vector3(-2.4,1.55,0.75),
     desk:new THREE.Vector3(0.27,2.16,0.51),
     mail:new THREE.Vector3(4.0,1.3,0.8),
     handbook:anchors.handbook.clone(),
-    plan:new THREE.Vector3(4.1,3.32,-4.04),
-    collection:anchors.collection.clone()
+    cases:new THREE.Vector3(-5.85,2.87,-0.16),
+    plan:new THREE.Vector3(4.1,3.32,-4.04)
   }
 
   let lastPhase=-1
   return {
     scene, clickable, anchors, focuses,
-    update(time:number,attention:number,mail:boolean,furniture:Furniture[],phase:number,departure:number){
+    update(time:number,attention:number,mail:boolean,furniture:Furniture[],phase:number,departure:number,hasFinalLetter:boolean){
       cat.animate(time,attention)
       deer.root.visible=departure<1
       if (deer.root.visible) {
@@ -516,7 +521,8 @@ export function createOfficeWorld() {
       plants.forEach((plant,index)=>{plant.rotation.z=Math.sin(time*0.8+index)*0.045})
       pendant.rotation.z=Math.sin(time*0.6)*0.025
       lid.rotation.x=mail ? -0.18+(Math.sin(time*2)+1)*0.08 : 0
-      letter.visible=mail
+      letter.visible=mail && !hasFinalLetter
+      finalLetter.visible=mail && hasFinalLetter
       flag.rotation.z=mail ? Math.sin(time*1.8)*0.12 : -Math.PI/2
       letter.position.y=1.6+(mail?Math.sin(time*2)*0.05:0)
       steam.children.forEach((puff,index)=>{

@@ -118,5 +118,5 @@ export const endings = {
 export const furniture = {
   shelf:{title:'木制书架', detail:'首份委托赠礼。摆放后为事务所添一排书和装饰。', price:0},
   lamp:{title:'琥珀桌灯', detail:'给黄昏的规划桌添一点蜜色的光。', price:20},
-  board:{title:'软木便笺板', detail:'把林露的回信留在窗边。', price:20}
+  board:{title:'软木便笺板', detail:'把事务所的便笺整理在窗边。', price:20}
 } satisfies Record<Furniture, {title:string; detail:string; price:number}>

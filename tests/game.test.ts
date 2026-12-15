@@ -240,3 +240,21 @@ test('the suggested monthly action follows what the student has shared', () => {
     assert.deepEqual(planGaps(apply(planned,{type:'confirmAction'}).run),[])
   }
 })
+
+test('chapter two opens after the letter and retains the first appointment', () => {
+  const first = apply(afterConversation(),{type:'deliver',mode:'draft'})
+  assert.equal(canOpenPanel(first,'followup'),false)
+  assert.throws(()=>apply(first,{type:'startFollowup'}),/先在信箱/)
+  const followup = play([{type:'readLetter'},{type:'startFollowup'}],first)
+  assert.equal(canOpenPanel(followup,'followup'),true)
+  assert.throws(()=>apply(followup,{type:'planFollowup',choice:'focused'}),/先回看/)
+  const completed = play([
+    {type:'reviewFollowup',choice:'rush'},
+    {type:'reviewFollowup',choice:'listen'},
+    {type:'planFollowup',choice:'focused'}
+  ],followup)
+  assert.equal(completed.run.ending,first.run.ending)
+  assert.deepEqual(completed.run.placement,first.run.placement)
+  assert.equal(completed.run.followup?.plan,'focused')
+  assert.equal(apply(completed,{type:'startFollowup'}).run.followup?.plan,'focused')
+})

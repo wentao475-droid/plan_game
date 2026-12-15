@@ -53,7 +53,9 @@ export function Bulletin({game, act, go}: Screen) {
       <div className="button-row split">
         <button className="button secondary" onClick={() => go('feedback')}>回看{responseParticipants(r)}的回应</button>
         {r.readLetter && <button className="button secondary" onClick={() => go('collection')}><BookHeart size={17}/> 查看纪念册</button>}
-        <button className="button primary" onClick={() => go('closet')}>布置事务所<ArrowRight size={17}/></button>
+        {r.readLetter
+          ? <button className="button primary" onClick={() => go('followup')}>{r.followup?.plan ? '回看第二章' : r.followup ? '继续第二章' : '开启第二章'}<ArrowRight size={17}/></button>
+          : <button className="button primary" onClick={() => go('closet')}>布置事务所<ArrowRight size={17}/></button>}
       </div>
     </>
   }
@@ -119,7 +121,7 @@ export function Collection({game, act, go}: Screen) {
   const collected = Object.keys(p.letters) as Ending[]
   return <>
     <div className="student-folder"><div className="portrait portrait-lin"/><div><strong>林露的来信</strong><p>已收集 {collected.length} / 3 封</p></div><BookHeart size={23} className="push"/></div>
-    {!collected.length && <p className="muted">还没有收录来信。去树屋信箱打开林露的留信后，就能在这里重读。</p>}
+    {!collected.length && <p className="muted">还没有收录来信。去信箱打开林露的留信后，就能在这里重读。</p>}
     {!!collected.length && <div className="document-grid">
       {(['A','B','C'] as Ending[]).map(id => <button className={`document-tile ${picked === id ? 'selected' : ''}`} key={id} disabled={!p.letters[id]} onClick={() => setPicked(id)}>
         {p.letters[id] ? <Map size={23}/> : <LockKeyhole size={22}/>}<strong>{p.letters[id] ? endings[id].letter : '未收录的来信'}</strong><small>{p.letters[id] ? '林露 · 已收录' : '完成一条故事分支'}</small>

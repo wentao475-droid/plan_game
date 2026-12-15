@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Armchair, BookHeart, BookOpen, CalendarDays, Laptop, Mailbox } from 'lucide-react'
+import { Armchair, BookOpen, CalendarDays, FolderOpen, Laptop, Mailbox } from 'lucide-react'
 import * as THREE from 'three'
 import { createOfficeWorld } from './office-world'
 import type { SceneTarget } from './office-world'
@@ -13,16 +13,18 @@ type SceneProps = {
   appointmentClosed:boolean
   onDepartureComplete:()=>void
   hasMail:boolean
+  finalLetterAvailable:boolean
   furniture:Furniture[]
   phase:number
   entrance:SceneTarget | null
   entranceLabel:string
   handbookAvailable:boolean
   planAvailable:boolean
+  casesAvailable:boolean
   onEnter:(target:SceneTarget)=>void
 }
 
-const targetIcons = {reception:Armchair,desk:Laptop,mail:Mailbox,handbook:BookOpen,collection:BookHeart,plan:CalendarDays}
+const targetIcons = {reception:Armchair,desk:Laptop,mail:Mailbox,handbook:BookOpen,plan:CalendarDays,cases:FolderOpen}
 
 export function OfficeScene(props:SceneProps) {
   const host=useRef<HTMLDivElement>(null)
@@ -87,7 +89,8 @@ export function OfficeScene(props:SceneProps) {
     }
 
     const isAvailable=(target: SceneTarget) => target===state.current.entrance ||
-      (target==='handbook' && state.current.handbookAvailable) || (target==='plan' && state.current.planAvailable)
+      (target==='handbook' && state.current.handbookAvailable) || (target==='plan' && state.current.planAvailable) ||
+      (target==='cases' && state.current.casesAvailable) || (target==='mail' && state.current.finalLetterAvailable)
     const render=(now:number)=>{
       frame=0
       if(disposed || contextLost) return
@@ -112,7 +115,7 @@ export function OfficeScene(props:SceneProps) {
       camera.zoom=THREE.MathUtils.lerp(camera.zoom,selected?1.28:1,blend)
       camera.lookAt(viewTarget)
       camera.updateProjectionMatrix()
-      world.update(elapsed,pointer.x,state.current.hasMail,state.current.furniture,state.current.phase,departure)
+      world.update(elapsed,pointer.x,state.current.hasMail,state.current.furniture,state.current.phase,departure,state.current.finalLetterAvailable)
       container.dataset.student=departure===1?'away':departure>0?'leaving':'seated'
       renderer.render(world.scene,camera)
       updateLabels()
@@ -248,11 +251,13 @@ export function OfficeScene(props:SceneProps) {
     if(previousBlocked.current && !props.blocked) controls.current?.reset()
     previousBlocked.current=props.blocked
     controls.current?.wake()
-  },[props.blocked,props.running,props.motion,props.appointmentClosed,props.hasMail,props.furniture,props.phase,props.entrance,props.handbookAvailable,props.planAvailable])
+  },[props.blocked,props.running,props.motion,props.appointmentClosed,props.hasMail,props.finalLetterAvailable,props.furniture,props.phase,props.entrance,props.handbookAvailable,props.planAvailable,props.casesAvailable])
 
   const entrances = new Map<SceneTarget,string>()
   if (props.entrance) entrances.set(props.entrance,props.entranceLabel)
+  if (props.finalLetterAvailable && !entrances.has('mail')) entrances.set('mail','重读林露的来信')
   if (props.handbookAvailable) entrances.set('handbook',modules.handbook.title)
+  if (props.casesAvailable) entrances.set('cases',modules.cases.title)
   if (props.planAvailable) entrances.set('plan',modules.plan.title)
 
   return <div className={`office-three scene-${status}`} data-scene={status}>

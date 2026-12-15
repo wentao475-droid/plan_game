@@ -1,3 +1,4 @@
+import type { Followup } from './chapter-two.ts'
 import { availableProposals, interpretationReply, interpretations, openings, proposalReply, proposals } from './interview.ts'
 import type { Interpretation, Interview, Opening, Proposal } from './interview.ts'
 import { cards, dialogue, endings, files, furniture, planLaneLabels, readCluePair, routes as courseRoutes, teacherClue, teacherNote } from './content.ts'
@@ -27,6 +28,9 @@ export type Action =
   | { type: 'share'; value: Share }
   | { type: 'parent'; choice: ParentChoice }
   | { type: 'verify' | 'route'; id: Route }
+  | { type: 'startFollowup' }
+  | { type: 'reviewFollowup'; choice: 'listen' | 'rush' }
+  | { type: 'planFollowup'; choice: 'focused' | 'pending' }
   | { type: 'place'; card: CardId; start: number; lane: PlanLane }
   | { type: 'remove'; card: CardId }
   | { type: 'buffer'; start: number }
@@ -52,6 +56,7 @@ function newRun() {
     verified: [] as Route[], planOpened: false, placement: [] as Placement[], route: 'architecture' as Route,
     buffers: [] as number[], markMock: false,
     ending: null as Ending | null, delivery: null as Delivery | null, fixedRoute: null as Route | null,
+    followup: undefined as Followup | undefined,
     readLetter: false, pinnedNext: false, log: [] as Entry[]
   }
 }
@@ -307,6 +312,23 @@ export function apply(game: Game, action: Action): Game {
   if (action.type === 'restart') {
     expect(r.ending && r.readLetter, '先读完林露的信，就能开始新的尝试。')
     return {...next, run: newRun()}
+  }
+  if (action.type === 'startFollowup' || action.type === 'reviewFollowup' || action.type === 'planFollowup') {
+    expect(r.ending && r.readLetter, '先在信箱读完林露的来信。')
+    if (action.type === 'startFollowup') {
+      r.followup ??= {}
+    } else {
+      const followup = r.followup
+      if (!followup || followup.plan) throw new Error('这次沟通当前无法修改。')
+      if (action.type === 'reviewFollowup') {
+        expect(followup.review !== 'listen', '已经回看过上次的记录。')
+        followup.review = action.choice
+      } else {
+        expect(followup.review === 'listen', '请先回看上次的记录。')
+        followup.plan = action.choice
+      }
+    }
+    return next
   }
   if (action.type === 'dismissUnlockIntro') {
     expect(r.ending, '结束本次预约后开放事务所功能。')

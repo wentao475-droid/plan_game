@@ -9,6 +9,7 @@
 .object-labels .object-mail { background: #fff1d9; color: #8d7440; }
 .object-labels .object-handbook { background: #fae9df; color: #813f38; }
 .object-labels .object-plan { background: #edf1e2; color: #455d3b; }
+.object-labels .object-cases { left: max(47px,var(--object-x,10%)); top: 34%; background: #fff1d9; color: #765235; }
 .object-labels .hotspot.object-hover { scale: 1.09; background: #fffdef; box-shadow: 0 5px 20px #3f482b35,0 0 0 4px #f1c86c88; }
 .scene-loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 10px; background: #f3e3d2; z-index: 2; font-family: var(--serif); color: #506344; font-size: 20px; }
 .loading-paw { width: 16px; height: 16px; border: 2px solid #71825b; border-right-color: transparent; border-radius: 50%; animation: scene-load .7s linear infinite; }
@@ -20,7 +21,6 @@
 .object-mail { --fallback-x: 80%; top: 62%; }
 .object-handbook { --fallback-x: 19%; top: 45%; }
 .object-labels .object-plan { --plan-inset: 62px; left: clamp(var(--plan-inset),var(--object-x,85%),100% - var(--plan-inset)); top: 40%; }
-.object-collection { --fallback-x: 65%; top: 32%; }
 .stage::before { display: none; }
 .scene-heading { color: #52674d; text-shadow: 0 1px 0 #fff6e6,0 2px 12px #f3e3d2; }
 .scene-heading .eyeline { color: #62754d; }

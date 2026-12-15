@@ -22,9 +22,10 @@ export function canOpenPanel(game: Game, panel: Panel) {
     case 'desk': return run.intro
     case 'agenda': return run.pinned.length>0 || !!run.student
     case 'plan': return studentHeard(run) || !!run.ending
-    case 'handbook': return true
+    case 'handbook': case 'cases': return true
     case 'mail': return run.ending ? feedbackSeen(run) : studentHeard(run) || run.readMock || teacherLetter(run)
     case 'delivery': return !run.ending && studentHeard(run) && (run.planOpened && (!!primaryAction(run) || !!run.tutorial?.includes('preview')))
+    case 'followup': return !!run.ending && run.readLetter
     case 'feedback': return !!run.ending
     case 'report': return feedbackSeen(run)
     case 'ledger': case 'closet': case 'collection': return feedbackSeen(run)

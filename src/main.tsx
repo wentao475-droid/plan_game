@@ -1,3 +1,5 @@
+import { chapterTwoTitle } from './chapter-two'
+import { FollowupPanel } from './followup'
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -14,6 +16,7 @@ import { Bulletin, Closet, Collection, Ledger, Research, Report } from './keepsa
 import { modules } from './modules'
 import type { Panel } from './modules'
 import { Feedback } from './feedback'
+import { CaseLibrary } from './case-library'
 import { OfficeScene } from './office-scene'
 import { dayPeriods } from './daylight'
 import { canOpenPanel, canTalkToFamily, feedbackSeen, studentHeard } from './unlocks'
@@ -80,13 +83,14 @@ function Office({game, go, blocked, motionPaused, reducedMotion, departed, onDep
     <div className={`stage day-${r.day}${r.ending ? ' epilogue' : ''}`}
       data-running={running} data-motion={reducedMotion ? 'reduced' : 'full'} data-work-phase={phase}>
       <OfficeScene running={running} motion={!motionPaused && !reducedMotion} blocked={blocked} appointmentClosed={appointmentClosed} onDepartureComplete={onDepartureComplete}
-        hasMail={newMail} furniture={p.placed} phase={phase} entrance={entrance} entranceLabel={step.button}
+        hasMail={newMail} finalLetterAvailable={!leaving && appointmentClosed} furniture={p.placed} phase={phase} entrance={entrance} entranceLabel={step.button}
         handbookAvailable={!leaving && canOpenPanel(game,'handbook')} planAvailable={planAvailable}
+        casesAvailable={!leaving && canOpenPanel(game,'cases')}
         onEnter={target => go(target,target==='handbook'?'manual':target===entrance ? step.focus : undefined)}/>
       <div className="scene-heading">
-        <div className="eyeline"><Leaf size={14}/> 松枝巷 · 第一章</div>
-        <h1>小鹿的秘密</h1>
-        <div className="scene-day"><CalendarDays size={14}/>{appointmentClosed ? '月度沟通 · 预约结束' : r.ending ? '月度沟通 · 交付后回应' : r.student ? '月度沟通 · 确认本月安排' : '月度沟通 · 会谈准备'}</div>
+        <div className="eyeline"><Leaf size={14}/> 松枝巷 · {r.followup ? '第二章' : '第一章'}</div>
+        <h1>{r.followup ? chapterTwoTitle : '小鹿的秘密'}</h1>
+        <div className="scene-day"><CalendarDays size={14}/>{r.followup ? (r.followup.plan ? '第二次月度沟通 · 已记录' : '第二次月度沟通 · 回看上次行动') : appointmentClosed ? '月度沟通 · 预约结束' : r.ending ? '月度沟通 · 交付后回应' : r.student ? '月度沟通 · 确认本月安排' : '月度沟通 · 会谈准备'}</div>
         <div className="day-period" role="status" aria-live="polite" aria-atomic="true">
           <div><TimeIcon size={18}/><strong>{period.label}</strong><time>{period.time}</time><span className="period-track" aria-hidden="true">{dayPeriods.map((entry,i)=><i key={entry.time} className={i<=phase?'passed':''}/>)}</span></div>
           <small>{appointmentClosed ? '林露向你道别，本次记录已归档' : r.ending ? '记录已交付，等待完成道别' : period.note}</small>
@@ -210,6 +214,7 @@ function App() {
     const game = current.current
     if (next && !canOpenPanel(game,next)) return
     if (next==='reception' && focus==='parent' && !canTalkToFamily(game.run)) return
+    if (next==='followup' && !game.run.followup && !act({type:'startFollowup'})) return
     setMessage('')
     setDetail(null)
     setView({panel:next, focus})
@@ -258,8 +263,10 @@ function App() {
         {panel === 'collection' && <Collection {...screen}/>}
         {panel === 'closet' && <Closet {...screen}/>}
         {panel === 'handbook' && <Research {...screen}/>}
+        {panel === 'cases' && <CaseLibrary openDetail={openDetail}/>}
         {panel === 'ledger' && <Ledger {...screen}/>}
         {panel === 'report' && <Report {...screen}/>}
+        {panel === 'followup' && <FollowupPanel {...screen}/>}
         {panel === 'feedback' && <Feedback {...screen}/>}
         {panel === 'agenda' && <Agenda game={game} go={go}/>}
         {panel === 'settings' && <>
