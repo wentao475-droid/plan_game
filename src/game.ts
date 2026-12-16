@@ -1,4 +1,4 @@
-import type { Followup } from './chapter-two.ts'
+import type { Followup, SchoolReply } from './chapter-two.ts'
 import { availableProposals, interpretationReply, interpretations, openings, proposalReply, proposals } from './interview.ts'
 import type { Interpretation, Interview, Opening, Proposal } from './interview.ts'
 import { cards, dialogue, endings, files, furniture, planLaneLabels, readCluePair, routes as courseRoutes, teacherClue, teacherNote } from './content.ts'
@@ -30,6 +30,7 @@ export type Action =
   | { type: 'verify' | 'route'; id: Route }
   | { type: 'startFollowup' }
   | { type: 'reviewFollowup'; choice: 'listen' | 'rush' }
+  | { type: 'answerFollowupSchool'; choice: SchoolReply }
   | { type: 'planFollowup'; choice: 'focused' | 'pending' }
   | { type: 'place'; card: CardId; start: number; lane: PlanLane }
   | { type: 'remove'; card: CardId }
@@ -313,7 +314,7 @@ export function apply(game: Game, action: Action): Game {
     expect(r.ending && r.readLetter, '先读完林露的信，就能开始新的尝试。')
     return {...next, run: newRun()}
   }
-  if (action.type === 'startFollowup' || action.type === 'reviewFollowup' || action.type === 'planFollowup') {
+  if (action.type === 'startFollowup' || action.type === 'reviewFollowup' || action.type === 'answerFollowupSchool' || action.type === 'planFollowup') {
     expect(r.ending && r.readLetter, '先在信箱读完林露的来信。')
     if (action.type === 'startFollowup') {
       r.followup ??= {}
@@ -325,7 +326,13 @@ export function apply(game: Game, action: Action): Game {
         followup.review = action.choice
       } else {
         expect(followup.review === 'listen', '请先回看上次的记录。')
-        followup.plan = action.choice
+        if (action.type === 'answerFollowupSchool') {
+          expect(!followup.schoolReply, '学校摸底表的回覆已记录。')
+          followup.schoolReply = action.choice
+        } else {
+          expect(followup.schoolReply, '请先和林露商量怎么填学校的摸底表。')
+          followup.plan = action.choice
+        }
       }
     }
     return next

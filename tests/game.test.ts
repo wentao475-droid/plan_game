@@ -251,10 +251,12 @@ test('chapter two opens after the letter and retains the first appointment', () 
   const completed = play([
     {type:'reviewFollowup',choice:'rush'},
     {type:'reviewFollowup',choice:'listen'},
+    {type:'answerFollowupSchool',choice:'undecided'},
     {type:'planFollowup',choice:'focused'}
   ],followup)
   assert.equal(completed.run.ending,first.run.ending)
   assert.deepEqual(completed.run.placement,first.run.placement)
+  assert.equal(completed.run.followup?.schoolReply,'undecided')
   assert.equal(completed.run.followup?.plan,'focused')
   assert.equal(apply(completed,{type:'startFollowup'}).run.followup?.plan,'focused')
 })

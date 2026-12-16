@@ -5,7 +5,7 @@ import type { ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Armchair, ArrowRight, BookHeart, BookOpen, CalendarDays, Check, ChevronRight, CircleHelp, ClipboardList, Clock3, Coins, LampDesk, Laptop, Leaf, LockKeyhole, Mail, MessageCircle, Moon, Pause, PawPrint, Play, Settings, Sprout, Sun, Sunset, X } from 'lucide-react'
 import { endings } from './content'
-import { apply, primaryAction, spent, teacherLetter } from './game'
+import { apply, newGame, primaryAction, spent, teacherLetter } from './game'
 import type { Action, Game } from './game'
 import { nextStep } from './guide'
 import type { GuideFocus } from './guide'
@@ -182,6 +182,7 @@ function App() {
   const [initial] = useState(load)
   const [game, setGame] = useState(initial.game)
   const current = useRef(game)
+  const savedSession = useRef<{game:Game; warning:string} | null>(null)
   const [warning, setWarning] = useState(initial.warning)
   const [{panel, focus}, setView] = useState<{panel: Panel | null; focus?: GuideFocus}>({panel:initial.game.run.ending && !feedbackSeen(initial.game.run) ? 'feedback' : null})
   const [message, setMessage] = useState('')
@@ -226,7 +227,7 @@ function App() {
       setGame(next)
       if (action.type==='restart') setDeparted(false)
       setMessage('')
-      setWarning(save(next) ? '' : '浏览器目前无法保存。刷新页面后，本局进度会丢失。')
+      if (!savedSession.current) setWarning(save(next) ? '' : '浏览器目前无法保存。刷新页面后，本局进度会丢失。')
       return true
     } catch (error) {
       setMessage(error instanceof Error ? error.message : '现在不能执行这项操作。')
@@ -235,11 +236,44 @@ function App() {
   }
   const r = game.run
   const p = game.profile
+  function switchSession(next: Game, nextPanel: Panel | null, nextWarning = '') {
+    current.current = next
+    setGame(next)
+    setDeparted(feedbackSeen(next.run))
+    setWarning(nextWarning)
+    setMessage('')
+    setDetail(null)
+    setView({panel:nextPanel})
+  }
+
+  function previewChapter(chapter: 1 | 2) {
+    const saved = savedSession.current ?? {game:current.current, warning}
+    let preview = newGame()
+    if (chapter === 2) {
+      const actions: Action[] = [
+        {type:'intro'}, {type:'student',choice:'open'}, {type:'openPlan'}, {type:'deliver',mode:'draft'}
+      ]
+      preview = saved.game.run.ending ? saved.game : actions.reduce(apply,preview)
+      preview = apply(apply(preview,{type:'readLetter'}),{type:'startFollowup'})
+      preview.run.followup = {}
+      preview.profile.unlockIntroSeen = true
+    }
+    savedSession.current = saved
+    switchSession(preview,chapter===2 ? 'followup' : null)
+  }
+
+  function returnToSave() {
+    const saved = savedSession.current
+    if (!saved) return
+    savedSession.current = null
+    switchSession(saved.game,saved.game.run.ending && !feedbackSeen(saved.game.run) ? 'feedback' : null,saved.warning)
+  }
+
   const screen: Screen = {game,act,go,focus,openDetail}
   return <>
     <header className="masthead">
       <div className="mast-inner">
-        <div className="brand"><div className="brand-icon"><PawPrint size={24}/></div><div><strong>小小升学事务所</strong><small>THE LITTLE ADVISORY OFFICE</small></div></div>
+        <div className="brand"><div className="brand-icon"><PawPrint size={24}/></div><div><strong>小小升学事务所</strong><small>{savedSession.current ? '章节试玩' : 'THE LITTLE ADVISORY OFFICE'}</small></div></div>
         <nav className="toolbar" aria-label="事务所经营与选项">
           {departed && canOpenPanel(game,'collection') && <button className="header-btn module-collection" aria-label="学生纪念册" onClick={() => go('collection')}><BookHeart size={19}/><span>纪念册</span></button>}
           {departed && canOpenPanel(game,'closet') && <button className="header-btn module-decor" aria-label="布置事务所" onClick={() => go('closet')}><LampDesk size={19}/><span>布置</span></button>}
@@ -270,6 +304,15 @@ function App() {
         {panel === 'feedback' && <Feedback {...screen}/>}
         {panel === 'agenda' && <Agenda game={game} go={go}/>}
         {panel === 'settings' && <>
+          <section className="paper" aria-labelledby="chapter-settings">
+            <h3 id="chapter-settings">章节选择</h3>
+            <p>随时试玩任一章节。试玩进度与正式存档分开，刷新页面会回到正式存档。</p>
+            <div className="button-row left">
+              <button className="button secondary" onClick={() => previewChapter(1)}>第一章 · 小鹿的秘密</button>
+              <button className="button secondary" onClick={() => previewChapter(2)}>第二章 · {chapterTwoTitle}</button>
+              {savedSession.current && <button className="button primary" onClick={returnToSave}>返回正式进度</button>}
+            </div>
+          </section>
           <div className="setting-row"><div><strong>场景动效</strong><p>控制角色、植物、热气和镜头过渡。打开工作面板时背景自动暂停。</p><small>{reducedMotion ? '系统已开启「减少动态效果」，场景动效已暂停。' : '系统开启「减少动态效果」时优先遵循系统设置。'}</small></div>
             <button className={`button ${motionPaused || reducedMotion ? 'secondary' : 'primary'}`} disabled={reducedMotion} aria-label="场景动效" aria-pressed={!motionPaused && !reducedMotion} onClick={() => {
               const paused = !motionPaused

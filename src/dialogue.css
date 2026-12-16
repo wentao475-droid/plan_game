@@ -39,3 +39,22 @@
   .chat-compose-row textarea { font-size: 16px; }
   .chat-message-content { max-width: 82%; }
 }
+
+
+.chat-message .chat-bubble { animation: chat-arrive 180ms ease-out both; }
+.chat-typing { display: flex; align-items: center; gap: 5px; min-height: 31px; }
+.chat-typing i { width: 5px; height: 5px; border-radius: 50%; background: #77906e; animation: chat-dot 720ms ease-in-out infinite alternate; }
+.chat-typing i:nth-child(2) { animation-delay: 120ms; }
+.chat-typing i:nth-child(3) { animation-delay: 240ms; }
+
+@keyframes chat-arrive {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes chat-dot {
+  from { opacity: .4; transform: translateY(0); }
+  to { opacity: 1; transform: translateY(-3px); }
+}
+@media(prefers-reduced-motion:reduce) {
+  .chat-message .chat-bubble,.chat-typing i { animation: none; }
+}

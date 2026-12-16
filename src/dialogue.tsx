@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { MessageCircle, Send } from 'lucide-react'
 import './dialogue.css'
@@ -51,6 +51,27 @@ function DialogueBox({speaker,text}: DialogueLine) {
   </div>
 }
 
+let messageAudio: AudioContext | undefined
+
+function playSendSound() {
+  if (!window.AudioContext) return
+  const audio = messageAudio ??= new AudioContext()
+  void audio.resume().then(() => {
+    const start = audio.currentTime
+    const tone = audio.createOscillator()
+    const volume = audio.createGain()
+    tone.type = 'sine'
+    tone.frequency.setValueAtTime(620,start)
+    tone.frequency.exponentialRampToValueAtTime(940,start+0.055)
+    volume.gain.setValueAtTime(0.001,start)
+    volume.gain.exponentialRampToValueAtTime(0.09,start+0.015)
+    volume.gain.exponentialRampToValueAtTime(0.001,start+0.12)
+    tone.connect(volume).connect(audio.destination)
+    tone.start(start)
+    tone.stop(start+0.13)
+  }).catch(() => { /* Chat still works when audio playback is unavailable. */ })
+}
+
 export type ChatChoice = {text:string; send:()=>boolean; recommended?:boolean; disabled?:boolean}
 
 export function Conversation({lines,context,choices,moreChoices,children}: {
@@ -59,30 +80,46 @@ export function Conversation({lines,context,choices,moreChoices,children}: {
   const [draft,setDraft]=useState('')
   const [history,setHistory]=useState<DialogueLine[]>([])
   const [sentFrom,setSentFrom]=useState('')
+  const [replyCount,setReplyCount]=useState<number | null>(null)
   const scroll=useRef<HTMLDivElement>(null)
   const input=useRef<HTMLTextAreaElement>(null)
   const inputId=useId()
   const draftHintId=useId()
   const scene=JSON.stringify(lines)
   const fresh=scene===sentFrom ? [] : lines
-  const messages=[...history,...fresh]
+  const messages=[...history,...(replyCount===null ? fresh : fresh.slice(0,replyCount))]
+  const nextReply=replyCount===null ? undefined : fresh[replyCount]
+  const typingSpeaker=nextReply && nextReply.speaker!=='旁白' ? nextReply.speaker : undefined
+  const replyDelay=nextReply ? Math.min(900,380+nextReply.text.length*5) : 0
+
+  useEffect(()=>{
+    if (replyCount===null) return
+    if (!replyDelay) {
+      setReplyCount(null)
+      return
+    }
+    const timer=window.setTimeout(()=>setReplyCount(replyCount+1),replyDelay)
+    return ()=>window.clearTimeout(timer)
+  },[scene,replyCount,replyDelay])
   const options=[...(choices ?? []),...(moreChoices ?? [])]
   const selected=options.find(option=>!option.disabled && option.text===draft.trim())
 
   useLayoutEffect(()=>{
     const log=scroll.current
     if (log) log.scrollTop=log.scrollHeight
-  },[scene,history.length])
+  },[scene,messages.length,typingSpeaker])
 
   function send() {
-    if (!selected || !selected.send()) return
+    if (replyCount!==null || !selected || !selected.send()) return
+    playSendSound()
+    setReplyCount(0)
     setHistory([...messages,{speaker:'猫咪规划师',text:selected.text}])
     setSentFrom(scene)
     setDraft('')
   }
 
   const replyOptions=(items:ChatChoice[])=>items.map(option=><button key={option.text} type="button"
-    className="chat-choice" aria-pressed={option===selected} disabled={option.disabled}
+    className="chat-choice" aria-pressed={option===selected} disabled={option.disabled || replyCount!==null}
     onClick={()=>{setDraft(option.text);input.current?.focus()}}>
     {option.text}{option.recommended && <small aria-hidden="true">推荐</small>}
   </button>)
@@ -91,6 +128,13 @@ export function Conversation({lines,context,choices,moreChoices,children}: {
     <div className="chat-heading"><MessageCircle size={17} aria-hidden="true"/><strong>{context}</strong></div>
     <div className="chat-log" role="log" aria-label="聊天记录" ref={scroll} tabIndex={0}>
       {messages.map((line,index)=><DialogueBox key={index} {...line}/>)}
+      {typingSpeaker && <div className="chat-message">
+        <CharacterAvatar speaker={typingSpeaker}/>
+        <div className="chat-message-content">
+          <div className="chat-sender"><strong>{typingSpeaker}</strong><span>正在输入</span></div>
+          <div className="chat-bubble chat-typing" aria-hidden="true"><i/><i/><i/></div>
+        </div>
+      </div>}
     </div>
     {options.length>0 && <form className="chat-composer" onSubmit={event=>{event.preventDefault();send()}}>
       <div className="chat-choices" aria-label="选择回复">
@@ -99,7 +143,7 @@ export function Conversation({lines,context,choices,moreChoices,children}: {
       </div>
       <div className="chat-compose-row">
         <label className="sr-only" htmlFor={inputId}>回复草稿</label>
-        <textarea id={inputId} ref={input} rows={2} value={draft} placeholder="点选一句回复，或输入选项中的话"
+        <textarea id={inputId} ref={input} rows={2} value={draft} disabled={replyCount!==null} placeholder="点选一句回复，或输入选项中的话"
           onChange={event=>setDraft(event.target.value)} aria-describedby={draft.trim() && !selected ? draftHintId : undefined}
           onKeyDown={event=>{
             if (event.key==='Enter' && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode!==229) {
@@ -107,10 +151,10 @@ export function Conversation({lines,context,choices,moreChoices,children}: {
               send()
             }
           }}/>
-        <button type="submit" className="button primary" disabled={!selected}><Send size={16}/> 发送</button>
+        <button type="submit" className="button primary" disabled={!selected || replyCount!==null}><Send size={16}/> 发送</button>
       </div>
       {draft.trim() && !selected && <p id={draftHintId} className="chat-hint">请选择或输入一条可用回复。</p>}
     </form>}
-    {children && <div className="chat-actions">{children}</div>}
+    {children && replyCount===null && <div className="chat-actions">{children}</div>}
   </section>
 }
